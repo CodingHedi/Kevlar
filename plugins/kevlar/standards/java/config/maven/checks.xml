@@ -1,0 +1,90 @@
+<!--
+  Parts to merge into the parent pom.xml. This file is not a valid pom.
+  build.md explains each check, and what to adapt before you copy it.
+-->
+
+<!-- 1. In <properties>. Look up the current versions before you copy them. -->
+<spotless.version>3.12.0</spotless.version>
+<google-java-format.version>2.0.0</google-java-format.version>
+<error-prone.version>2.54.0</error-prone.version>
+<nullaway.version>0.14.4</nullaway.version>
+<jspecify.version>1.0.1</jspecify.version>
+<archunit.version>1.5.1</archunit.version>
+
+<!-- 2. In <dependencies>. -->
+<dependency>
+  <groupId>org.jspecify</groupId>
+  <artifactId>jspecify</artifactId>
+  <version>${jspecify.version}</version>
+</dependency>
+<dependency>
+  <groupId>com.tngtech.archunit</groupId>
+  <artifactId>archunit-junit5</artifactId>
+  <version>${archunit.version}</version>
+  <scope>test</scope>
+</dependency>
+
+<!-- 3. In <build><plugins>. -->
+<plugin>
+  <groupId>org.apache.maven.plugins</groupId>
+  <artifactId>maven-compiler-plugin</artifactId>
+  <configuration>
+    <showWarnings>true</showWarnings>
+    <compilerArgs>
+      <arg>-XDcompilePolicy=simple</arg>
+      <arg>--should-stop=ifError=FLOW</arg>
+      <arg>-XDaddTypeAnnotationsToSymbol=true</arg>
+      <arg>-Xplugin:ErrorProne -XepDisableWarningsInGeneratedCode -Xep:NullAway:ERROR -XepOpt:NullAway:OnlyNullMarked=true</arg>
+    </compilerArgs>
+    <!-- This list replaces the search on the classpath. Add the project's other processors. -->
+    <annotationProcessorPaths>
+      <path>
+        <groupId>com.google.errorprone</groupId>
+        <artifactId>error_prone_core</artifactId>
+        <version>${error-prone.version}</version>
+      </path>
+      <path>
+        <groupId>com.uber.nullaway</groupId>
+        <artifactId>nullaway</artifactId>
+        <version>${nullaway.version}</version>
+      </path>
+    </annotationProcessorPaths>
+  </configuration>
+  <executions>
+    <execution>
+      <!-- Tests pass null on purpose, and frameworks fill their fields. -->
+      <id>default-testCompile</id>
+      <configuration>
+        <compilerArgs combine.self="override">
+          <arg>-XDcompilePolicy=simple</arg>
+          <arg>--should-stop=ifError=FLOW</arg>
+          <arg>-Xplugin:ErrorProne -Xep:NullAway:OFF</arg>
+        </compilerArgs>
+      </configuration>
+    </execution>
+  </executions>
+</plugin>
+<plugin>
+  <groupId>com.diffplug.spotless</groupId>
+  <artifactId>spotless-maven-plugin</artifactId>
+  <version>${spotless.version}</version>
+  <configuration>
+    <!-- Checks only the files that differ from this branch. -->
+    <ratchetFrom>origin/main</ratchetFrom>
+    <!-- Without this, a file with LF fails on Windows if the project has no .gitattributes. -->
+    <lineEndings>PRESERVE</lineEndings>
+    <java>
+      <googleJavaFormat>
+        <version>${google-java-format.version}</version>
+        <style>AOSP</style>
+      </googleJavaFormat>
+    </java>
+  </configuration>
+  <executions>
+    <execution>
+      <goals>
+        <goal>check</goal>
+      </goals>
+    </execution>
+  </executions>
+</plugin>
