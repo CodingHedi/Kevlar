@@ -408,7 +408,8 @@ public final class Finish {
                 List<String> rest = command.subList(i + 1, command.size());
                 boolean isCommand = shell && RUN_TEXT.matcher(command.get(i - 1)).matches();
                 if (isCommand && new Shell(word, powershell).runsTests()
-                        || BUILD_TOOLS.contains(program(word)) && buildsWithTests(rest)
+                        // A variable can contain the path of a build tool.
+                        || (word.startsWith("$") || BUILD_TOOLS.contains(program(word))) && buildsWithTests(rest)
                         || RUNNERS.contains(program(word))
                                 && rest.stream().anyMatch(goal -> RUNNER_GOAL.matcher(goal).matches())
                         || TEST_SCRIPT.matcher(word).matches()) {

@@ -36,17 +36,21 @@ public final class Allow {
 
     private static boolean isPage(String name, Path plugin) {
         try {
-            Path file = Path.of(name);
-            if (!file.isAbsolute() || !Files.isRegularFile(file)) {
+            Path file = Path.of(name).normalize();
+            // First only the name. On Windows, opening a name such as \\host\share would send the
+            // user's sign-in to that host, before the user has answered.
+            if (!isInFolders(file, plugin.normalize()) || !Files.isRegularFile(file)) {
                 return false;
             }
-            // The real path, so that neither ".." nor a link leads out of the plugin.
-            Path page = file.toRealPath();
-            Path root = plugin.toRealPath();
-            return FOLDERS.stream().anyMatch(folder -> page.startsWith(root.resolve(folder)));
+            // Then the real path, because a link can lead out of the plugin.
+            return isInFolders(file.toRealPath(), plugin.toRealPath());
         } catch (InvalidPathException | IOException error) {
             return false;
         }
+    }
+
+    private static boolean isInFolders(Path file, Path plugin) {
+        return FOLDERS.stream().anyMatch(folder -> file.startsWith(plugin.resolve(folder)));
     }
 
     /**

@@ -571,16 +571,29 @@ public final class Tests {
                 equal(tool + ": ", tool + ": " + allow(tool, page));
             }
         });
-        test("allow: a link in the plugin does not open a file outside of it", () -> {
+        test("allow: a link does not lead out of the plugin, or into it", () -> {
             Path root = Files.createDirectories(work.resolve("linked/standards")).getParent();
-            Path outside = Files.writeString(Files.createTempFile(work, "secret", ".md"), "x");
-            Path link = root.resolve("standards/page.md");
+            Path outside = Files.createDirectories(work.resolve("outside"));
+            Files.writeString(outside.resolve("page.md"), "x");
+            Files.writeString(root.resolve("standards/page.md"), "x");
+            contains(script("Allow", work, permission("Read", root.resolve("standards/page.md").toString()),
+                    root.toString()).out, "allow");
+            Path out = root.resolve("standards/out");
+            Path in = outside.resolve("in");
+            link(out, outside);
+            link(in, root.resolve("standards"));
+            // The second one shows that the name is compared before the file is opened. On Windows,
+            // opening a name such as \\host\share would send the user's sign-in to that host.
             try {
-                Files.createSymbolicLink(link, outside);
-            } catch (IOException | UnsupportedOperationException error) {
-                return; // Windows allows links only to some users. The tests on Linux cover this.
+                for (Path file : List.of(out.resolve("page.md"), in.resolve("page.md"))) {
+                    equal(true, Files.isRegularFile(file));
+                    equal("", script("Allow", work, permission("Read", file.toString()), root.toString()).out);
+                }
+            } finally {
+                // The links form a circle, which the end of the tests cannot delete.
+                Files.delete(out);
+                Files.delete(in);
             }
-            equal("", script("Allow", work, permission("Read", link.toString()), root.toString()).out);
         });
         test("allow: an input that it cannot read prints nothing", () -> {
             for (String input : List.of("", "{}", "[1]", "{\"tool_name\":\"Read\",\"tool_input\":{}}",
@@ -589,6 +602,15 @@ public final class Tests {
                 equal(input + "0", input + result.out + result.exit);
             }
         });
+    }
+
+    /** Links to a folder. Windows allows everyone to create a junction, but not a symbolic link. */
+    private void link(Path link, Path folder) throws IOException {
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            equal(0, execute(work, "", "cmd", "/c", "mklink", "/J", link.toString(), folder.toString()).exit);
+        } else {
+            Files.createSymbolicLink(link, folder);
+        }
     }
 
     private String allow(String tool, String file) {
@@ -622,6 +644,7 @@ public final class Tests {
                     "docker compose run --rm app sh -c \"mvn test\"", "timeout 300 bash -c './mvnw test'",
                     "python3 - <<'EOF' && ./mvnw -q test\np = 'A.java'\nEOF",
                     "MVN=\"/c/Program Files/maven/bin/mvn\"; \"$MVN\" -q test", "\"${GRADLE}\" check",
+                    "MAVEN=/opt/maven/bin/mvn; \"$MAVEN\" -q test", "${MVN:-mvn} verify", "& $mvnCmd test",
                     "powershell -ExecutionPolicy Bypass -File ./run-tests.ps1", "timeout 300 ./run-tests.sh")) {
                 Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, command);
                 equal(command + ": ", command + ": " + turn.stop().out);
