@@ -11,9 +11,7 @@ import com.tngtech.archunit.junit.ArchTest;
 import com.tngtech.archunit.lang.ArchRule;
 
 /** Checks the rules between packages that the compiler cannot check. */
-@AnalyzeClasses(
-        packages = "com.example.shop",
-        importOptions = ImportOption.DoNotIncludeTests.class)
+@AnalyzeClasses(packages = "com.example.shop", importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
     @ArchTest
@@ -36,6 +34,5 @@ class ArchitectureTest {
     static final ArchRule logs_go_through_the_logging_api =
             NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
 
-    @ArchTest
-    static final ArchRule one_logging_api = NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING;
+    @ArchTest static final ArchRule one_logging_api = NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING;
 }

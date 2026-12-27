@@ -1,6 +1,6 @@
 ---
 name: debug
-description: Find the cause of a problem in a Java project before changing code. For a bug, an exception, a failing or flaky test, a wrong result, a slow request, a memory problem, or a Maven or Gradle build that fails. Reproduces it, states a cause that can be proven wrong, tests it, then fixes the cause with a test. Use when something does not work and the reason is not obvious, when the user pastes a stack trace or a build error, or after two attempts to fix the same problem.
+description: Use this skill before you explain or fix anything that does not work in a Java project - a stack trace, a Maven or Gradle build error, a failing or flaky test, a wrong result, a slow request, a memory problem, or a fix that did not help. Has a table of build failures with their causes. Reproduces the problem, states a cause that can be proven wrong, tests it, then fixes the cause with a test.
 argument-hint: "[problem]"
 license: MIT
 ---

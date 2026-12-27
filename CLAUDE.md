@@ -28,8 +28,10 @@ claude plugin validate plugins/kevlar --strict
 claude plugin validate plugins/kevlar-gdx --strict
 ```
 
-The evals call a model, so they use your quota. Run them only after a change to a skill:
+The evals in `evals/` call a model, so they use your quota. Run them only after a change to a
+skill, and only the cases of that skill, with `--case`. `--scaffold` runs the script that copies
+the sample project of a case:
 
 ```sh
-claude plugin eval plugins/kevlar --runs 1 --no-publish
+claude plugin eval . --runs 1 --scaffold --ablation with-without --no-publish --trust-plugin
 ```
