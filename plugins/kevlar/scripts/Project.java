@@ -333,7 +333,10 @@ public final class Project {
 
     /** Reads the scripts of a Gradle build as text. */
     private static final class GradleReader {
-        private static final Pattern COMMENT = Pattern.compile("(?s)/\\*.*?\\*/|(?m)(?<!:)//.*$");
+        /** A comment, or a text in quotes, which is group 1 and can contain the signs of a comment. */
+        private static final Pattern COMMENT = Pattern.compile(
+                "(\"[^\"\\\\\r\n]*+(?:\\\\.[^\"\\\\\r\n]*+)*+\"|'[^'\\\\\r\n]*+(?:\\\\.[^'\\\\\r\n]*+)*+')"
+                        + "|/\\*(?s:.*?)\\*/|(?<!:)//[^\r\n]*");
         private static final Pattern INCLUDE = Pattern.compile(
                 "\\binclude\\s*\\(?\\s*((?:[\"'][^\"']+[\"']\\s*,?\\s*)+)");
         private static final Pattern QUOTED = Pattern.compile("[\"']([^\"']+)[\"']");
@@ -390,7 +393,7 @@ public final class Project {
                 return "";
             }
             String read = new String(Files.readAllBytes(file.get()), StandardCharsets.UTF_8);
-            String code = COMMENT.matcher(read).replaceAll("");
+            String code = COMMENT.matcher(read).replaceAll("$1");
             text.append(code).append('\n');
             return code;
         }

@@ -370,6 +370,37 @@ public final class Tests {
             contains(repo.project().out, "Gradle", "libGDX 1.14.2", "Java 8 in core",
                     "Java 17 in lwjgl3", "core, lwjgl3", "kevlar-gdx");
         });
+        test("project: a comment in a Gradle script hides only itself", () -> {
+            Repo repo = repo().write("settings.gradle", """
+                    plugins {
+                      // Finds the JDK, see https://example.com
+                      id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+                    }
+                    // include 'old'
+                    include 'core', 'lwjgl3'
+                    """);
+            repo.write("core/build.gradle", """
+                    /* Tests are
+                       in src/test. */
+                    // options.release = 8
+                    tasks.withType(JavaCompile) { options.release = 17 }
+                    dependencies { api "com.badlogicgames.gdx:gdx:$gdxVersion" } // the game
+                    """);
+            repo.commit("gradle.properties", "# versions\ngdxVersion=1.14.2\n");
+            Result result = repo.project();
+            contains(result.out, "Gradle, Java 17, libGDX 1.14.2", "core, lwjgl3");
+            lacks(result.out, "old");
+            lacks(result.out, "Java 8");
+        });
+        test("project: a file pattern in a Gradle script is not a comment", () -> {
+            Repo repo = repo().commit("build.gradle", """
+                    sourceSets { main { java { exclude '**/*.txt' } } }
+                    java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+                    test { include '**/*Test.class' }
+                    jar { exclude '**/' }
+                    """);
+            contains(repo.project().out, "Java 21");
+        });
         test("project: several builds in one repository", () -> {
             Repo repo = repo().commit("api/pom.xml", SPRING_POM);
             repo.commit("batch/settings.gradle", "").commit("batch/build.gradle", "");
@@ -434,6 +465,19 @@ public final class Tests {
             contains(repo.scope().out, "Modules: core", "Depend on them: a, b");
             repo.commit("my-lib/B.java", "class B {}\n");
             contains(repo.scope().out, "Depend on them: a, b, c");
+        });
+        test("scope: a comment in a Gradle script hides only itself", () -> {
+            Repo repo = game();
+            repo.commit("lwjgl3/build.gradle", """
+                    // The desktop version
+                    sourceSets { main { resources { exclude '**/*.txt' } } }
+                    // implementation project(':old')
+                    dependencies { implementation project(':core') }
+                    test { include '**/*Test.class' }
+                    """);
+            Result result = repo.git("checkout", "-q", "-b", "feat/x")
+                    .commit("core/src/main/java/A.java", "class A {}\n").scope();
+            contains(result.out, "lwjgl3");
         });
         test("scope: a path covers all of its files", () -> {
             Repo repo = maven();

@@ -279,7 +279,10 @@ public final class Scope {
     }
 
     private void addGradle(Map<String, Set<String>> modules, List<String> builds) throws IOException {
-        Pattern comment = Pattern.compile("(?s)/\\*.*?\\*/|(?m)(?<!:)//.*$");
+        // Group 1 is a text in quotes. It is kept, because it can contain the signs of a comment.
+        Pattern comment = Pattern.compile(
+                "(\"[^\"\\\\\r\n]*+(?:\\\\.[^\"\\\\\r\n]*+)*+\"|'[^'\\\\\r\n]*+(?:\\\\.[^'\\\\\r\n]*+)*+')"
+                        + "|/\\*(?s:.*?)\\*/|(?<!:)//[^\r\n]*");
         Pattern named = Pattern.compile("\\bproject\\s*\\(\\s*(?:path\\s*[:=]\\s*)?[\"']:?([^\"']+)[\"']");
         Pattern accessor = Pattern.compile("\\bprojects\\.([\\w.]+)");
         List<String> scripts = builds.stream()
@@ -298,7 +301,7 @@ public final class Scope {
                     .filter(one -> one.equals(folder) || isBelow(folder, one))
                     .max((a, b) -> Integer.compare(a.length(), b.length()))
                     .orElse("");
-            String code = comment.matcher(read(root.resolve(script))).replaceAll("");
+            String code = comment.matcher(read(root.resolve(script))).replaceAll("$1");
             Set<String> needs = modules.computeIfAbsent(folder, any -> new TreeSet<>());
             for (Matcher found = named.matcher(code); found.find(); ) {
                 needs.add(join(start, found.group(1).replace(':', '/')));
