@@ -1,5 +1,5 @@
 {
-  "description": "Starts a session in a Java project with the rules and the project's facts, and checks git commits, pushes and pull requests",
+  "description": "Starts a session in a Java project with the rules and the project's facts, checks git commits, pushes and pull requests, and sends Claude back if changed Java code was not tested",
   "hooks": {
     "SessionStart": [
       {
@@ -11,6 +11,13 @@
             "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/Project.java", "--session", "${CLAUDE_PLUGIN_ROOT}"],
             "timeout": 30
           }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "java", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/Finish.java"], "timeout": 30 }
         ]
       }
     ],
