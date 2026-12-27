@@ -15,8 +15,8 @@ Before anything else, read @plugins/kevlar/standards/develop.md and follow it.
   Code cuts the output of a hook at 10,000 characters. `tests/Tests.java` fails if the page
   and the project's facts can exceed 8,000.
 - Skills and agents refer to the files of the plugin with `${CLAUDE_PLUGIN_ROOT}`.
-- The description of each skill is a part of every session. Keep it short, and start it with when to
-  use the skill, because Claude chooses the skill from it.
+- The description of each skill is a part of every session. Keep it short, and say when to use the
+  skill, because Claude chooses the skill from it.
 - `scripts/Finish.java` reads the session's transcript, whose format can change with a new version of
   Claude Code. If it cannot read it, it must do nothing.
 - Increase `version` in `plugin.json` when you change the plugin. Otherwise, the people who

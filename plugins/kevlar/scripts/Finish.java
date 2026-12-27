@@ -9,11 +9,14 @@ import java.time.DateTimeException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,11 +25,16 @@ import java.util.regex.Pattern;
  * Reads the hook's JSON from its input, and prints a decision only if a test is missing.
  *
  * <p>It looks only at the current turn, which starts with the prompt of the user. The session's
- * transcript says which commands ran in it, and git and the times of the files say what changed.
- * Files that changed before the prompt, and files outside a Maven or Gradle build, do not count.
+ * transcript has the time of each edit, command and test. For a file that a command changed, the
+ * time of the file must be within the time of the command. Files outside of a Maven or Gradle build
+ * do not count.
+ *
+ * <p>A needless reminder is worse than a missing one, because it costs the user time in each turn.
+ * So it stays silent if it is not sure: for files that git or a formatter writes, for the work of an
+ * agent, whose tests are in another transcript, and if it cannot read the transcript, for example
+ * because its format changed.
  *
  * <p>Claude is sent back twice at most in a turn, and the second time only if it changed code again.
- * If the transcript cannot be read, for example because its format changed, nothing happens.
  *
  * <p>It runs with {@code java Finish.java} on JDK 17 or later, and needs only git.
  */
@@ -34,45 +42,6 @@ public final class Finish {
 
     private static final int MAX_REMINDERS = 2;
     private static final int MAX_NAMES = 5;
-    private static final long GIT_SECONDS = 10;
-
-    /** What Claude Code writes into the transcript when this hook sends Claude back. */
-    private static final String REMINDER = "Stop hook feedback";
-
-    private static final Set<String> SHELLS = Set.of("Bash", "PowerShell");
-    private static final Set<String> CHANGING_TOOLS =
-            Set.of("Edit", "Write", "MultiEdit", "Bash", "PowerShell", "Agent", "Task");
-    private static final Pattern TOOL_USE =
-            Pattern.compile("\"type\":\"tool_use\",\"id\":\"([^\"]+)\",\"name\":\"([^\"]+)\"");
-
-    /** A command of Maven or Gradle, after settings and programs such as `timeout 60`. */
-    private static final Pattern BUILD = Pattern.compile(
-            "\\s*(?:(?:\\w+=\\S*|time|timeout\\s+\\S+|env|exec|nohup|(?:ba)?sh|cmd\\s+//?c)\\s+)*"
-                    + "[\"']?(?:[^\\s\"']*[/\\\\])?(?:mvnd?|mvnw|gradlew?)(?:\\.cmd|\\.bat)?[\"']?(\\s.*)");
-    private static final Pattern TESTING = Pattern.compile(
-            "[\\s:](?:test|verify|check|build|install|package|deploy|\\w+Tests?)(?=$|[\\s\"'])");
-    private static final Pattern NOT_TESTING =
-            Pattern.compile("-DskipTests(?!=false)|-Dmaven\\.test\\.skip(?!=false)|-x\\s+\\S*test\\b");
-
-    private final Path root;
-    private final Instant start;
-
-    private Finish(Path root, Instant start) {
-        this.root = root;
-        this.start = start;
-    }
-
-    /**
-     * What the transcript says about the current turn.
-     *
-     * @param start when the user sent the prompt, or null if the transcript does not have it
-     * @param canChange whether a tool ran that can change files
-     * @param tested when the last test ended, or null
-     * @param reminders how often this hook sent Claude back
-     * @param reminded when it did so last, or null
-     */
-    private record Turn(
-            Instant start, boolean canChange, Instant tested, int reminders, Instant reminded) {}
 
     public static void main(String[] args) {
         try {
@@ -84,66 +53,77 @@ public final class Finish {
                     || !Files.isRegularFile(Path.of(transcript)) || !Files.isDirectory(Path.of(folder))) {
                 return;
             }
-            Turn turn = read(Path.of(transcript), prompt);
-            if (turn.start == null || !turn.canChange || turn.reminders >= MAX_REMINDERS) {
+            Turn turn = Turn.read(Path.of(transcript), prompt);
+            boolean sentBack = hook.contains("\"stop_hook_active\":true");
+            if (turn.reminders >= MAX_REMINDERS || (sentBack && turn.reminders == 0)
+                    || !turn.isOpen(turn.lastPossibleChange())) {
                 return;
             }
-            String top = git(Path.of(folder), "rev-parse", "--show-toplevel");
-            if (top != null) {
-                new Finish(Path.of(top.strip()), turn.start).check(turn);
+            Map<String, Instant> changes = changes(turn, Path.of(folder));
+            if (!changes.isEmpty() && turn.isOpen(Collections.max(changes.values()))) {
+                sendBack(List.copyOf(changes.keySet()));
             }
         } catch (IOException | IllegalArgumentException | DateTimeException error) {
-            System.err.println("finish: the end of the turn was not checked: " + error.getMessage());
-            System.exit(1);
+            // An exit code other than 0 would show an error to the user after each answer.
+            System.err.println("finish: the end of the turn was not checked: " + error);
         }
     }
 
-    private void check(Turn turn) throws IOException {
-        Instant last = null;
-        List<String> changed = new ArrayList<>();
-        for (String name : candidates()) {
-            Path file = root.resolve(name);
-            if (!Files.isRegularFile(file) || !isInBuild(file)) {
-                continue;
-            }
-            Instant time = Files.getLastModifiedTime(file).toInstant();
-            if (!time.isBefore(start)) {
-                changed.add(name);
-                last = last == null || time.isAfter(last) ? time : last;
-            }
-        }
-        if (last == null || isAfter(turn.tested, last) || isAfter(turn.reminded, last)) {
-            return;
-        }
+    private Finish() {}
+
+    private static void sendBack(List<String> changed) {
         List<String> shown = changed.subList(0, Math.min(MAX_NAMES, changed.size()));
         int more = changed.size() - shown.size();
         String reason = "Kevlar: Java code changed, and no test ran afterwards: " + String.join(", ", shown)
                 + (more > 0 ? ", and " + more + " more" : "") + ". Run the tests that cover it, and fix what "
-                + "fails. If they cannot run here, or if the project is tested in another way, say so. Then "
-                + "give your complete answer again, with the result of the tests.";
+                + "fails. If they cannot run here, if the project is tested in another way, or if the user "
+                + "does not want it, say so. Then give your complete answer again, with the result.";
         new PrintStream(System.out, true, StandardCharsets.UTF_8)
                 .println("{\"decision\":\"block\",\"reason\":\"" + escape(reason) + "\"}");
     }
 
-    private static boolean isAfter(Instant event, Instant change) {
-        return event != null && !event.isBefore(change);
-    }
-
     // The files
 
+    /** The Java files of a build that the turn changed, with the time of their last change. */
+    private static Map<String, Instant> changes(Turn turn, Path folder) throws IOException {
+        String top = git(folder, "rev-parse", "--show-toplevel");
+        // The real path, because git and the tools can write the same folder in different ways.
+        Path root = (top == null ? folder : Path.of(top.strip())).toRealPath();
+        Map<String, Instant> changes = new TreeMap<>();
+        for (Map.Entry<Path, Instant> edit : turn.edits.entrySet()) {
+            Path file = edit.getKey();
+            if (file.toString().endsWith(".java") && Files.isRegularFile(file)
+                    && isInBuild(file.toRealPath(), root)) {
+                changes.put(name(root, file.toRealPath()), edit.getValue());
+            }
+        }
+        for (String candidate : top == null || turn.commands.isEmpty() ? Set.<String>of() : candidates(root, turn)) {
+            Path file = root.resolve(candidate);
+            if (Files.isRegularFile(file) && isInBuild(file, root)) {
+                Instant time = Files.getLastModifiedTime(file).toInstant();
+                if (turn.commands.stream().anyMatch(command -> command.contains(time))) {
+                    changes.merge(name(root, file), time, (a, b) -> a.isAfter(b) ? a : b);
+                }
+            }
+        }
+        return changes;
+    }
+
+    private static String name(Path root, Path file) {
+        return root.relativize(file).toString().replace('\\', '/');
+    }
+
     /** The Java files that differ from the last commit, or that a commit of this turn changed. */
-    private Set<String> candidates() throws IOException {
+    private static Set<String> candidates(Path root, Turn turn) throws IOException {
         Set<String> names = new TreeSet<>();
-        String status = git(root, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all",
-                "--", "*.java");
-        for (String entry : split(status)) {
+        for (String entry : split(git(root, "status", "--porcelain", "-z", "--no-renames",
+                "--untracked-files=all", "--", "*.java"))) {
             // Each entry starts with two letters for the state, and a space.
             names.add(entry.substring(Math.min(3, entry.length())));
         }
         // Git counts whole seconds.
-        String commits = git(root, "log", "--since=" + start.minusSeconds(1), "--name-only", "--no-renames",
-                "--pretty=format:", "-z", "--", "*.java");
-        for (String entry : split(commits)) {
+        for (String entry : split(git(root, "log", "--since=" + turn.start.minusSeconds(1), "--name-only",
+                "--no-renames", "--pretty=format:", "-z", "--", "*.java"))) {
             names.add(entry.strip());
         }
         return names;
@@ -154,7 +134,7 @@ public final class Finish {
                 : Arrays.stream(names.split("\0")).filter(name -> !name.isBlank()).toList();
     }
 
-    private boolean isInBuild(Path file) {
+    private static boolean isInBuild(Path file, Path root) {
         for (Path folder = file.getParent(); folder != null && folder.startsWith(root);
                 folder = folder.getParent()) {
             if (Files.exists(folder.resolve("pom.xml")) || Files.exists(folder.resolve("build.gradle"))
@@ -165,7 +145,7 @@ public final class Finish {
         return false;
     }
 
-    /** What git prints, or null if it fails. */
+    /** What git prints, or null if it fails. The time limit of the hook also ends git. */
     private static String git(Path folder, String... args) throws IOException {
         List<String> command = new ArrayList<>(List.of("git", "-c", "core.quotepath=false"));
         command.addAll(List.of(args));
@@ -176,10 +156,7 @@ public final class Finish {
         try {
             process.getOutputStream().close();
             String said = new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (!process.waitFor(GIT_SECONDS, TimeUnit.SECONDS)) {
-                throw new IOException("git did not end: " + String.join(" ", command));
-            }
-            return process.exitValue() == 0 ? said : null;
+            return process.waitFor() == 0 ? said : null;
         } catch (InterruptedException error) {
             Thread.currentThread().interrupt();
             throw new IOException("interrupted", error);
@@ -188,60 +165,255 @@ public final class Finish {
         }
     }
 
-    // The transcript
+    /** What the transcript says about the current turn. */
+    private static final class Turn {
+        private static final Pattern TOOL_USE =
+                Pattern.compile("\"type\":\"tool_use\",\"id\":\"([^\"]+)\",\"name\":\"([^\"]+)\"");
 
-    /** Reads the transcript, which has one JSON object in each line. */
-    private static Turn read(Path transcript, String prompt) throws IOException {
-        Instant start = null;
-        boolean canChange = false;
-        Instant tested = null;
-        int reminders = 0;
-        Instant reminded = null;
-        Set<String> tests = new HashSet<>();
-        // This reader accepts text that is not valid UTF-8.
-        try (BufferedReader lines = new BufferedReader(
-                new InputStreamReader(Files.newInputStream(transcript), StandardCharsets.UTF_8))) {
-            for (String line = lines.readLine(); line != null; line = lines.readLine()) {
-                if (start == null) {
-                    if (line.contains("\"type\":\"user\"") && prompt.equals(text(line, "promptId"))) {
-                        start = time(line);
+        /** What Claude Code writes into the transcript when a hook sends Claude back. */
+        private static final String REMINDER = "Stop hook feedback";
+
+        private final Map<Path, Instant> edits = new HashMap<>();
+        private final List<Span> commands = new ArrayList<>();
+        private final Map<String, Call> running = new HashMap<>();
+        private Instant start;
+        private Instant tested;
+        private int reminders;
+        private Instant reminded;
+
+        private enum Kind { EDIT, COMMAND, TEST }
+
+        private record Call(Kind kind, Path file, Instant from) {}
+
+        private record Span(Instant from, Instant to) {
+            boolean contains(Instant time) {
+                return !time.isBefore(from) && !time.isAfter(to);
+            }
+        }
+
+        /** Reads the transcript, which has one JSON object in each line. */
+        static Turn read(Path transcript, String prompt) throws IOException {
+            Turn turn = new Turn();
+            // This reader accepts text that is not valid UTF-8.
+            try (BufferedReader lines = new BufferedReader(
+                    new InputStreamReader(Files.newInputStream(transcript), StandardCharsets.UTF_8))) {
+                for (String line = lines.readLine(); line != null; line = lines.readLine()) {
+                    if (turn.start != null) {
+                        turn.add(line);
+                    } else if (line.contains("\"type\":\"user\"") && prompt.equals(text(line, "promptId"))) {
+                        turn.start = time(line);
                     }
-                    continue;
                 }
-                for (Matcher use = TOOL_USE.matcher(line); use.find(); ) {
-                    canChange |= CHANGING_TOOLS.contains(use.group(2));
-                    String command = SHELLS.contains(use.group(2))
-                            ? text(line.substring(use.end()), "command") : null;
-                    if (command != null && runsTests(command)) {
-                        tests.add(use.group(1));
-                        tested = time(line);
+            }
+            return turn;
+        }
+
+        private void add(String line) {
+            for (Matcher use = TOOL_USE.matcher(line); use.find(); ) {
+                Call call = call(use.group(2), line.substring(use.end()), time(line));
+                if (call != null) {
+                    running.put(use.group(1), call);
+                }
+            }
+            String result = running.isEmpty() ? null : text(line, "tool_use_id");
+            Call ended = result == null ? null : running.remove(result);
+            if (ended != null) {
+                end(ended, time(line), line.contains("\"is_error\":true"));
+            }
+            if (line.contains(REMINDER) && line.contains("Kevlar: ") && line.contains("\"isMeta\":true")) {
+                reminders++;
+                reminded = time(line);
+            }
+        }
+
+        private static Call call(String tool, String input, Instant from) {
+            switch (tool) {
+                case "Edit", "Write", "MultiEdit" -> {
+                    String file = text(input, "file_path");
+                    return file == null ? null : new Call(Kind.EDIT, Path.of(file), from);
+                }
+                case "Bash", "PowerShell" -> {
+                    String command = text(input, "command");
+                    if (command == null) {
+                        return null;
                     }
+                    Shell shell = new Shell(command, tool.equals("PowerShell"));
+                    if (shell.runsTests()) {
+                        return new Call(Kind.TEST, null, from);
+                    }
+                    return shell.rewritesFiles() ? null : new Call(Kind.COMMAND, null, from);
                 }
-                String result = tests.isEmpty() ? null : text(line, "tool_use_id");
-                if (result != null && tests.contains(result)) {
-                    // The end counts, because the build can format the files before it tests them.
-                    tested = time(line);
-                }
-                if (line.contains(REMINDER) && line.contains("Kevlar: ") && line.contains("\"isMeta\":true")) {
-                    reminders++;
-                    reminded = time(line);
+                default -> {
+                    boolean test = tool.startsWith("mcp__") && tool.toLowerCase(Locale.ROOT).contains("test");
+                    return test ? new Call(Kind.TEST, null, from) : null;
                 }
             }
         }
-        return new Turn(start, canChange, tested, reminders, reminded);
+
+        private void end(Call call, Instant time, boolean failed) {
+            switch (call.kind) {
+                case EDIT -> {
+                    if (!failed) {
+                        edits.put(call.file, time);
+                    }
+                }
+                case COMMAND -> commands.add(new Span(call.from, time));
+                // The end counts, because the build can format the files before it tests them. A test
+                // that failed or that the user refused also counts, because Claude reports that.
+                case TEST -> tested = time;
+            }
+        }
+
+        private Instant lastPossibleChange() {
+            List<Instant> times = new ArrayList<>(edits.values());
+            commands.forEach(command -> times.add(command.to));
+            return times.isEmpty() ? null : Collections.max(times);
+        }
+
+        /** Whether neither a test nor a reminder came after this change. */
+        private boolean isOpen(Instant change) {
+            return change != null && isBefore(tested, change) && isBefore(reminded, change);
+        }
+
+        private static boolean isBefore(Instant event, Instant change) {
+            return event == null || event.isBefore(change);
+        }
+
+        private static Instant time(String line) {
+            String time = text(line.substring(Math.max(0, line.lastIndexOf("\"timestamp\":"))), "timestamp");
+            if (time == null) {
+                throw new IllegalArgumentException("an entry of the transcript has no time");
+            }
+            return Instant.parse(time);
+        }
     }
 
-    private static boolean runsTests(String commands) {
-        return Arrays.stream(commands.split("[;&|()\\n]+")).anyMatch(command -> {
-            Matcher build = BUILD.matcher(command);
-            return build.matches() && TESTING.matcher(build.group(1)).find()
-                    && !NOT_TESTING.matcher(build.group(1)).find();
-        });
-    }
+    /** The simple commands of a command line, each as words without their quotes. */
+    private static final class Shell {
+        /** The text of a file or a message inside of a command, for Bash and for PowerShell. */
+        private static final Pattern TEXT_BLOCK = Pattern.compile(
+                "<<-?\\s*['\"]?(\\w+)['\"]?(?s:.*?)\\n\\s*\\1(?=\\s|$)|@(['\"])\\r?\\n(?s:.*?)\\n\\2@");
+        private static final Set<String> BUILD_TOOLS = Set.of("mvn", "mvnw", "mvnd", "gradle", "gradlew");
+        private static final Pattern BUILD_GOAL = Pattern.compile(
+                "(?:.*:)?(?:test|verify|check|build|install|package|deploy|integration-test|\\w+Tests?)");
+        private static final Set<String> RUNNERS = Set.of("make", "just", "task", "ant", "bazel");
+        private static final Set<String> RUNNER_GOALS = Set.of("test", "tests", "check", "verify");
+        private static final Pattern TEST_SCRIPT =
+                Pattern.compile("(?i).*(?:test|check|verify)[^/\\\\]*\\.(?:sh|ps1|cmd|bat)");
+        private static final Set<String> SHELLS = Set.of("bash", "sh", "zsh", "cmd", "pwsh", "powershell");
+        private static final Pattern RUN_TEXT = Pattern.compile("-\\w*c|//?c|(?i:-command)");
 
-    private static Instant time(String line) {
-        String time = text(line.substring(Math.max(0, line.lastIndexOf("\"timestamp\":"))), "timestamp");
-        return time == null ? null : Instant.parse(time);
+        /** Commands of git that write files which somebody changed before. */
+        private static final Set<String> GIT_WRITES = Set.of("switch", "checkout", "merge", "rebase", "pull",
+                "stash", "reset", "restore", "cherry-pick", "revert", "am", "apply");
+
+        private final boolean powershell;
+        private final List<List<String>> commands = new ArrayList<>();
+        private List<String> words = new ArrayList<>();
+        private StringBuilder word;
+
+        Shell(String text, boolean powershell) {
+            this.powershell = powershell;
+            split(TEXT_BLOCK.matcher(text).replaceAll(" "));
+        }
+
+        private void split(String text) {
+            char quote = 0;
+            for (int i = 0; i < text.length(); i++) {
+                char c = text.charAt(i);
+                char next = i + 1 < text.length() ? text.charAt(i + 1) : 0;
+                if (quote != 0) {
+                    if (c == quote) {
+                        quote = 0;
+                    } else if (c == '\\' && quote == '"' && !powershell && (next == '"' || next == '\\')) {
+                        word.append(next);
+                        i++;
+                    } else {
+                        word.append(c);
+                    }
+                } else if (c == (powershell ? '`' : '\\') && next == '\n') {
+                    i++;
+                } else if (c == '"' || c == '\'') {
+                    quote = c;
+                    word = word == null ? new StringBuilder() : word;
+                } else if (Character.isWhitespace(c) || ";&|(){}!".indexOf(c) >= 0) {
+                    endWord();
+                    if (c == '\n' || ";&|()".indexOf(c) >= 0) {
+                        endCommand();
+                    }
+                } else {
+                    word = word == null ? new StringBuilder() : word;
+                    word.append(c);
+                }
+            }
+            endWord();
+            endCommand();
+        }
+
+        private void endWord() {
+            if (word != null) {
+                words.add(word.toString());
+                word = null;
+            }
+        }
+
+        private void endCommand() {
+            if (!words.isEmpty()) {
+                commands.add(words);
+                words = new ArrayList<>();
+            }
+        }
+
+        boolean runsTests() {
+            return commands.stream().anyMatch(this::runsTests);
+        }
+
+        private boolean runsTests(List<String> command) {
+            String first = program(command.get(0));
+            if (first.equals("git")) {
+                return false;
+            }
+            for (int i = 0; i < command.size(); i++) {
+                String program = program(command.get(i));
+                List<String> rest = command.subList(i + 1, command.size());
+                boolean isText = i > 0 && SHELLS.contains(first) && RUN_TEXT.matcher(command.get(i - 1)).matches();
+                if (isText && new Shell(command.get(i), powershell).runsTests()
+                        || BUILD_TOOLS.contains(program) && buildsWithTests(rest)
+                        || RUNNERS.contains(program) && rest.stream().anyMatch(RUNNER_GOALS::contains)) {
+                    return true;
+                }
+            }
+            String script = SHELLS.contains(first) && command.size() > 1 ? command.get(1) : command.get(0);
+            return TEST_SCRIPT.matcher(script).matches();
+        }
+
+        private static boolean buildsWithTests(List<String> args) {
+            boolean tests = false;
+            for (int i = 0; i < args.size(); i++) {
+                String arg = args.get(i);
+                boolean skips = arg.startsWith("-DskipTests") || arg.startsWith("-Dmaven.test.skip")
+                        || i > 0 && args.get(i - 1).equals("-x") && arg.endsWith("test");
+                if (skips && !arg.endsWith("=false")) {
+                    return false;
+                }
+                tests |= BUILD_GOAL.matcher(arg).matches();
+            }
+            return tests;
+        }
+
+        /** Whether git or a build without tests ran, which write files that were changed before. */
+        boolean rewritesFiles() {
+            return commands.stream().anyMatch(command -> program(command.get(0)).equals("git")
+                    ? command.stream().anyMatch(GIT_WRITES::contains)
+                    : command.stream().anyMatch(word -> BUILD_TOOLS.contains(program(word))));
+        }
+
+        /** The name of a program without its folder and its ending. */
+        private static String program(String word) {
+            return word.substring(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1)
+                    .toLowerCase(Locale.ROOT)
+                    .replaceFirst("\\.(cmd|bat|exe)$", "");
+        }
     }
 
     // JSON
@@ -264,10 +436,9 @@ public final class Finish {
                 if (next == 'u' && i + 4 < json.length()) {
                     next = (char) Integer.parseInt(json.substring(i + 1, i + 5), 16);
                     i += 4;
-                } else if (next == 'n') {
-                    next = '\n';
-                } else if (next == 't') {
-                    next = '\t';
+                } else {
+                    int known = "nrt".indexOf(next);
+                    next = known < 0 ? next : "\n\r\t".charAt(known);
                 }
             }
             text.append(next);

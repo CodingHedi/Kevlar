@@ -558,7 +558,14 @@ public final class Tests {
         test("finish: a change that was tested afterwards is fine", () -> {
             for (String command : List.of("./mvnw -q test -Dtest=ATest", "mvn verify", ".\\mvnw.cmd verify",
                     "cd core && ../gradlew :core:check", "./gradlew test --tests '*ATest'",
-                    "JAVA_HOME=/jdk ./mvnw -q -pl core -am test", "gradle integrationTest")) {
+                    "JAVA_HOME=/jdk ./mvnw -q -pl core -am test", "gradle integrationTest",
+                    "JAVA_HOME=\"/c/Program Files/JetBrains/IntelliJ IDEA/jbr\" ./gradlew test",
+                    "MAVEN_OPTS=\"-Xmx2g -Xss4m\" ./mvnw verify", "\"/c/Program Files/maven/bin/mvn\" test",
+                    "bash -lc \"./mvnw test\"", "xvfb-run -a ./gradlew test", "mvn integration-test",
+                    "for i in 1 2 3; do ./gradlew test; done", "if ! ./mvnw -q test; then echo no; fi",
+                    "timeout -k 5 300 ./gradlew test", "./mvnw \\\n  -q test", "mvn verify -DskipTests=false",
+                    "cat > a.txt <<'EOF'\nit's here\nEOF\n./mvnw test", "make test", "just check",
+                    "docker compose run app ./gradlew test", "./scripts/run-tests.sh")) {
                 Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, command);
                 equal(command + ": ", command + ": " + turn.stop().out);
             }
@@ -566,7 +573,8 @@ public final class Tests {
         test("finish: a command that runs no test does not count", () -> {
             for (String command : List.of("git commit -m 'fix: run ./mvnw verify in CI'", "./mvnw compile",
                     "./gradlew spotlessCheck", "./mvnw verify -DskipTests", "./gradlew build -x test",
-                    "cat mvnw test")) {
+                    "git commit -m 'fix: x\n\n./mvnw verify passes\n'", "git log --grep test", "ls build",
+                    "git commit -F - <<'EOF'\nfix: x\n\n./mvnw verify passes\nEOF")) {
                 Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, command);
                 contains(command + ": " + turn.stop().out, "block");
             }
@@ -579,14 +587,55 @@ public final class Tests {
             Turn turn = new Turn(maven()).runs(1, 5, "./gradlew spotlessApply check");
             equal("", turn.changes(3, "core/src/main/java/A.java").stop().out);
         });
-        test("finish: a change by a command or by an agent counts, also after a commit", () -> {
-            Turn turn = new Turn(maven()).runs(1, 1, "sed -i s/a/b/ core/src/main/java/A.java");
-            turn.changes(1, "core/src/main/java/A.java");
+        test("finish: a change by a command counts, also after a commit", () -> {
+            Turn turn = new Turn(maven()).runs(1, 3, "sed -i s/a/b/ core/src/main/java/A.java && git diff");
+            turn.changes(2, "core/src/main/java/A.java");
             contains(turn.stop().out, "block");
             turn.repo.git("add", "-A").git("commit", "-q", "-m", "fix: x");
             contains(turn.stop().out, "block");
+        });
+        test("finish: a file that git writes again is not a change", () -> {
+            Turn merged = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, "./mvnw test");
+            merged.runs(4, 6, "git switch main && git merge --no-ff feat/x && ls");
+            equal("", merged.changes(5, "core/src/main/java/A.java").stop().out);
+            for (String command : List.of("git stash pop", "cd web && git pull --rebase", "git checkout -- .")) {
+                Turn turn = new Turn(maven()).runs(1, 3, command);
+                equal(command, command + turn.changes(2, "core/src/main/java/A.java").stop().out);
+            }
+        });
+        test("finish: formatting after the last test is not a change", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, "./mvnw test");
+            turn.runs(4, 6, "./mvnw -q spotless:apply").changes(5, "core/src/main/java/A.java");
+            equal("", turn.stop().out);
+            contains(new Turn(maven()).edits(1, "core/src/main/java/A.java")
+                    .runs(2, 3, "./gradlew spotlessApply").stop().out, "block");
+        });
+        test("finish: the changes of an agent do not count, because its tests are not visible", () -> {
             Turn agent = new Turn(maven()).uses(1, 9, "Agent", "{\"prompt\":\"build it\"}");
-            contains(agent.changes(4, "core/src/main/java/A.java").stop().out, "block");
+            equal("", agent.changes(4, "core/src/main/java/A.java").stop().out);
+        });
+        test("finish: a file that the user saves meanwhile does not count", () -> {
+            Turn turn = new Turn(maven()).runs(1, 1, "git log").runs(2, 2, "ls");
+            equal("", turn.changes(5, "core/src/main/java/A.java").stop().out);
+        });
+        test("finish: an edit that failed is not a change", () -> {
+            Turn turn = new Turn(maven());
+            String file = turn.repo.folder.resolve("core/src/main/java/A.java").toString();
+            equal("", turn.fails(1, "Edit", "{\"file_path\":" + json(file) + "}").stop().out);
+        });
+        test("finish: an edit outside of the project does not count", () -> {
+            Path other = maven().folder.resolve("core/src/main/java/A.java");
+            Turn turn = new Turn(maven()).uses(1, 1, "Edit", "{\"file_path\":" + json(other.toString()) + "}");
+            equal("", turn.stop().out);
+        });
+        test("finish: a project without git", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            Files.move(turn.repo.folder.resolve(".git"), turn.repo.folder.resolve("no-git"));
+            contains(turn.stop().out, "block", " core/src/main/java/A.java");
+        });
+        test("finish: tests that another tool runs count", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            equal("", turn.uses(2, 3, "mcp__ide__run_tests", "{\"name\":\"ATest\"}").stop().out);
         });
         test("finish: changes from before the prompt are not Claude's", () -> {
             Turn turn = new Turn(maven()).changes(-5, "core/src/main/java/A.java");
@@ -610,6 +659,22 @@ public final class Tests {
             Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").reminder(2);
             turn.edits(3, "core/src/main/java/A.java").reminder(4);
             equal("", turn.edits(5, "core/src/main/java/A.java").stop().out);
+        });
+        test("finish: it stays silent if Claude Code says that it was sent back, but the transcript does not", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            String input = turn.input("").replace("{", "{\"stop_hook_active\":true,");
+            equal("", script("Finish", turn.repo.folder, input).out);
+            turn.reminder(2).edits(3, "core/src/main/java/A.java");
+            input = turn.input("").replace("{", "{\"stop_hook_active\":true,");
+            contains(script("Finish", turn.repo.folder, input).out, "block");
+        });
+        test("finish: a transcript with an unknown format prints nothing", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            Path transcript = Files.writeString(Files.createTempFile(work, "session", ".jsonl"),
+                    String.join("", turn.lines.values()).replace("\"timestamp\":\"", "\"timestamp\":\"at "));
+            Result result = script("Finish", turn.repo.folder, "{\"transcript_path\":" + json(transcript.toString())
+                    + ",\"cwd\":" + json(turn.repo.folder.toString()) + ",\"prompt_id\":\"now\"}");
+            equal("0 ", result.exit + " " + result.out);
         });
         test("finish: an earlier turn does not count", () -> {
             Turn turn = new Turn(maven());
@@ -674,11 +739,19 @@ public final class Tests {
         }
 
         Turn uses(int from, int to, String tool, String input) {
+            return uses(from, to, tool, input, "");
+        }
+
+        Turn fails(int minute, String tool, String input) {
+            return uses(minute, minute, tool, input, ",\"is_error\":true");
+        }
+
+        private Turn uses(int from, int to, String tool, String input, String result) {
             String id = "toolu_" + calls++;
             line(from, "assistant", "\"content\":[{\"type\":\"tool_use\",\"id\":" + json(id)
                     + ",\"name\":" + json(tool) + ",\"input\":" + input + "}]", "");
             line(to, "user", "\"content\":[{\"tool_use_id\":" + json(id)
-                    + ",\"type\":\"tool_result\",\"content\":\"done\"}]", "");
+                    + ",\"type\":\"tool_result\",\"content\":\"done\"" + result + "}]", "");
             return this;
         }
 
@@ -687,8 +760,9 @@ public final class Tests {
         }
 
         Turn edits(int minute, String path) {
-            uses(minute, minute, "Edit", "{\"file_path\":" + json(path) + "}");
-            return changes(minute, path);
+            changes(minute, path);
+            String file = repo.folder.resolve(path).toString();
+            return uses(minute, minute, "Edit", "{\"replace_all\":false,\"file_path\":" + json(file) + "}");
         }
 
         Turn changes(int minute, String path) {

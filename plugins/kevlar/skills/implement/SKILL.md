@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Build a change that the user agreed to in a Java project, from the plan to a pull request. Writes the plan as points that can be checked, creates a branch, builds each point test first, has new agents review the result, runs every check, opens the pull request, watches CI and reports the proof for each point. Use when the user asks to implement, build, add, fix or refactor something in a Java or Spring project, or says to go ahead with a plan. Do not use while a plan is still being discussed, for a question, or for a few lines with an obvious effect.
+description: Use this skill when the user asks to implement, build, add, fix or refactor something in a Java or Spring project or a libGDX game, or says to go ahead with a plan. Writes the plan as points that can be checked, creates a branch, builds each point test first, has the reviewer agent check the result, runs every check, opens the pull request, watches CI and reports the proof for each point. Do not use while a plan is still being discussed, for a question, or for a few lines with an obvious effect.
 argument-hint: "[plan]"
 license: MIT
 ---

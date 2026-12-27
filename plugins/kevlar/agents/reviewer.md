@@ -26,6 +26,8 @@ The first command prints the facts of the project, and the second one the files 
 | `${CLAUDE_PLUGIN_ROOT}/skills/review-game/SKILL.md` | the facts name libGDX, and the change has code of the game |
 | `${CLAUDE_PLUGIN_ROOT}/skills/review-documentation/SKILL.md` | the change edits documentation, or changes something that the documentation describes |
 
+In these files, the variable `CLAUDE_PLUGIN_ROOT` stands for the folder `${CLAUDE_PLUGIN_ROOT}`.
+
 The project's `CLAUDE.md`, `AGENTS.md` and `CONTRIBUTING.md` take precedence over the checklists.
 
 ## 2. Report
