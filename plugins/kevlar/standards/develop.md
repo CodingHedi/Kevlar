@@ -5,6 +5,7 @@ These rules apply to every change in a Java project. The project's own `CLAUDE.m
 ## Changes
 
 - The user makes the decisions. Ask before you make a design change, add a dependency, or do anything outside the request. Start with your recommendation.
+- Choose the skill that fits the request yourself. Do not ask the user to type a command.
 - Change only what the request needs. Report the other problems that you notice instead of fixing them.
 - For a feature, a fix or a refactoring, follow the `/kevlar:implement` skill, even if the user did not type it. For a few lines with an obvious effect, work directly, but follow this page.
 - Work on a branch of its own: `feat/`, `fix/`, `refactor/`, `test/`, `docs/` or `chore/` and a short topic. Never commit directly on the default branch.
@@ -13,6 +14,14 @@ These rules apply to every change in a Java project. The project's own `CLAUDE.m
 - After two failed attempts to fix the same problem, stop and follow `/kevlar:debug`.
 - When a change is finished, open a pull request. A person merges it. Never force-push. Push a tag only if the user asks for a release.
 - Report what you checked, with the command and its result. If a check failed or did not run, say so.
+
+## Learn from corrections
+
+If the user corrects something that a rule could have prevented, or if a review finds the same mistake again, suggest one line for the project's `CLAUDE.md` at the end of your answer:
+
+- Show the exact line, and ask. Write it only after the user agrees.
+- Suggest it only if it also applies to later changes, and if no document of the project has it yet.
+- If a tool can check the rule, such as ArchUnit or Error Prone, suggest that check instead.
 
 ## Commits and writing
 
