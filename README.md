@@ -241,8 +241,8 @@ Start a new session after each change.
   finishes.
 - **A review can miss a bug.** It does not replace the review of a person or the tests.
 - **Kevlar uses some time and quota.** The descriptions of its skills and its agent use about 1,800
-  tokens in each session. In a Java project, the rules and facts add about 1,200. The hooks take about
-  half a second at the end of each answer and before each commit. A large change uses the most, because
+  tokens in each session. In a Java project, the rules and facts add about 1,200. The hooks take half
+  a second to a second at the end of each answer and before each commit. A large change uses the most, because
   of its reviews.
 - **Android builds were not tested.** The project that a new game starts from was built and tested
   for desktop and the web only.

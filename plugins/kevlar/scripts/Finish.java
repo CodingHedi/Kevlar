@@ -218,7 +218,10 @@ public final class Finish {
 
         private void add(String line) {
             for (Matcher use = TOOL_USE.matcher(line); use.find(); ) {
-                Call call = call(use.group(2), line.substring(use.end()), time(line));
+                // The working folder comes after the time. Its name must not look like an input.
+                int end = Math.max(use.end(), line.lastIndexOf("\"timestamp\":\""));
+                String input = line.substring(use.end(), end);
+                Call call = call(use.group(2), input, time(line));
                 if (call != null) {
                     running.put(use.group(1), call);
                 }
@@ -256,7 +259,9 @@ public final class Finish {
                     return new Call(Kind.TEST, null, from);
                 }
                 default -> {
-                    boolean test = tool.startsWith("mcp__") && tool.toLowerCase(Locale.ROOT).contains("test");
+                    // For example an IDE that runs a configuration with the name of a test.
+                    boolean test = tool.startsWith("mcp__")
+                            && (tool + input).toLowerCase(Locale.ROOT).contains("test");
                     return test ? new Call(Kind.TEST, null, from) : null;
                 }
             }
@@ -298,9 +303,13 @@ public final class Finish {
 
     /** The simple commands of a command line, each as words without their quotes. */
     private static final class Shell {
-        /** The text of a file or a message inside of a command, for Bash and for PowerShell. */
+        /**
+         * The text of a file or a message inside of a command, for Bash and for PowerShell. Group 2 is
+         * the rest of the first line, which can have another command.
+         */
         private static final Pattern TEXT_BLOCK = Pattern.compile(
-                "<<-?\\s*['\"]?(\\w+)['\"]?(?s:.*?)\\n\\s*\\1(?=\\s|$)|@(['\"])\\r?\\n(?s:.*?)\\n\\2@");
+                "<<-?\\s*['\"]?(\\w+)['\"]?([^\\n]*)(?s:.*?)\\n\\s*\\1(?=\\s|$)"
+                        + "|@(['\"])\\r?\\n(?s:.*?)\\n\\3@");
         private static final Set<String> BUILD_TOOLS = Set.of("mvn", "mvnw", "mvnd", "gradle", "gradlew");
         private static final Pattern BUILD_GOAL = Pattern.compile(
                 "(?:.*:)?(?:test|verify|check|build|install|package|deploy|integration-test|\\w+Tests?)");
@@ -326,7 +335,7 @@ public final class Finish {
         Shell(String text, boolean powershell) {
             this.text = text;
             this.powershell = powershell;
-            split(TEXT_BLOCK.matcher(text).replaceAll(" "));
+            split(TEXT_BLOCK.matcher(text).replaceAll(" $2"));
         }
 
         private void split(String text) {
@@ -438,11 +447,11 @@ public final class Finish {
                     .findFirst().map(Shell::program).orElse("");
         }
 
-        /** The name of a program without its folder and its ending. */
+        /** The name of a program without its folder and its ending. A variable such as $MVN also has one. */
         private static String program(String word) {
             return word.substring(Math.max(word.lastIndexOf('/'), word.lastIndexOf('\\')) + 1)
                     .toLowerCase(Locale.ROOT)
-                    .replaceFirst("\\.(cmd|bat|exe)$", "");
+                    .replaceAll("[${}]|\\.(cmd|bat|exe)$", "");
         }
     }
 

@@ -568,6 +568,8 @@ public final class Tests {
                     "docker compose run app ./gradlew test", "./scripts/run-tests.sh", "make test-unit",
                     "# Let's run the tests\n./mvnw test", "echo don\\'t; ./mvnw test",
                     "docker compose run --rm app sh -c \"mvn test\"", "timeout 300 bash -c './mvnw test'",
+                    "python3 - <<'EOF' && ./mvnw -q test\np = 'A.java'\nEOF",
+                    "MVN=\"/c/Program Files/maven/bin/mvn\"; \"$MVN\" -q test", "\"${GRADLE}\" check",
                     "powershell -ExecutionPolicy Bypass -File ./run-tests.ps1", "timeout 300 ./run-tests.sh")) {
                 Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, command);
                 equal(command + ": ", command + ": " + turn.stop().out);
@@ -650,7 +652,10 @@ public final class Tests {
         });
         test("finish: tests that another tool runs count", () -> {
             Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
-            equal("", turn.uses(2, 3, "mcp__ide__run_tests", "{\"name\":\"ATest\"}").stop().out);
+            equal("", turn.uses(2, 3, "mcp__ide__run_tests", "{\"name\":\"A\"}").stop().out);
+            turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            contains(turn.uses(2, 3, "mcp__ide__run", "{\"name\":\"Main\"}").stop().out, "block");
+            equal("", turn.uses(4, 5, "mcp__ide__run", "{\"name\":\"ATest\"}").stop().out);
         });
         test("finish: changes from before the prompt are not Claude's", () -> {
             Turn turn = new Turn(maven()).changes(-5, "core/src/main/java/A.java");
