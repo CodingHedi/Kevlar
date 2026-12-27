@@ -1,0 +1,10 @@
+{
+  "name": "kevlar",
+  "version": "0.1.0",
+  "description": "Java and Spring standards, a plan-to-pull-request workflow, code reviews, and a guard on git commits",
+  "author": {
+    "name": "CodingHedi"
+  },
+  "license": "MIT AND CC-BY-4.0",
+  "keywords": ["java", "spring", "maven", "gradle", "code-review"]
+}
