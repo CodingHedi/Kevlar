@@ -46,6 +46,9 @@ import org.xml.sax.helpers.DefaultHandler;
  */
 public final class Project {
 
+    /** Stands for the folder of the plugin in its pages. */
+    private static final String PLUGIN_ROOT = "${CLAUDE_PLUGIN_ROOT}";
+
     private static final int REPOSITORY_DEPTH = 2;
     private static final int FOLDER_DEPTH = 1;
     private static final int MAX_BUILDS = 5;
@@ -110,9 +113,10 @@ public final class Project {
             }
             if (session) {
                 Path rules = Path.of(args[1], "standards", "develop.md");
-                out.println(Files.readString(rules).replace("${CLAUDE_PLUGIN_ROOT}", args[1]));
+                out.println(Files.readString(rules).replace(PLUGIN_ROOT, args[1]));
             }
-            out.print(describe(builds, root != null ? root : here));
+            String facts = describe(builds, root != null ? root : here);
+            out.print(session ? facts.replace(PLUGIN_ROOT, args[1]) : facts.replace(PLUGIN_ROOT + "/", ""));
         } catch (IOException error) {
             System.err.println("project: " + error);
             System.exit(1);
@@ -469,8 +473,9 @@ public final class Project {
             text.add("  - Check tools in the build: "
                     + (build.checks.isEmpty() ? "none" : String.join(", ", build.checks)));
             if (build.libgdx.isPresent()) {
-                text.add("  - This is a libGDX game. If the `kevlar-gdx` plugin is installed, follow its "
-                        + "standard and use its skills too.");
+                text.add("  - This is a libGDX game. Before you change or review its code, also read `"
+                        + PLUGIN_ROOT + "/standards/gdx/README.md` and the page that it names for the "
+                        + "change. For a review, also follow `/kevlar:review-game`.");
             }
         }
         if (builds.size() > MAX_BUILDS) {

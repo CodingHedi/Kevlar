@@ -3,6 +3,10 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -10,6 +14,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -34,7 +39,7 @@ public final class Tests {
 
     private static final Path ROOT = Path.of("").toAbsolutePath();
     private static final Path PLUGIN = ROOT.resolve("plugins/kevlar");
-    private static final List<String> SCRIPTS = List.of("Project", "Guard", "Scope");
+    private static final List<String> SCRIPTS = List.of("Project", "Guard", "Scope", "Finish", "Allow");
     private static final long PROCESS_SECONDS = 60;
 
     private final Path work;
@@ -59,6 +64,8 @@ public final class Tests {
             tests.guardTests();
             tests.projectTests();
             tests.scopeTests();
+            tests.finishTests();
+            tests.allowTests();
             tests.pluginTests();
             passed = tests.run(args.length == 0 ? "" : args[0]);
         } finally {
@@ -368,7 +375,16 @@ public final class Tests {
         test("project: a libGDX game with a Java version per module", () -> {
             Repo repo = game();
             contains(repo.project().out, "Gradle", "libGDX 1.14.2", "Java 8 in core",
-                    "Java 17 in lwjgl3", "core, lwjgl3", "kevlar-gdx");
+                    "Java 17 in lwjgl3", "core, lwjgl3", "`standards/gdx/README.md`");
+        });
+        test("project: only the session of a game names the rules and the review for games", () -> {
+            String game = game().session().out;
+            contains(game, PLUGIN.toString().replace('\\', '/') + "/standards/gdx/README.md",
+                    "/kevlar:review-game");
+            lacks(game, "${CLAUDE_PLUGIN_ROOT}");
+            String shop = repo().commit("pom.xml", SPRING_POM).session().out;
+            lacks(shop, "gdx");
+            lacks(shop, "review-game");
         });
         test("project: a comment in a Gradle script hides only itself", () -> {
             Repo repo = repo().write("settings.gradle", """
@@ -533,6 +549,360 @@ public final class Tests {
         });
     }
 
+    // The permission to read the pages of the plugin
+
+    private void allowTests() {
+        test("allow: a page of the plugin", () -> {
+            for (String page : List.of("standards/develop.md", "standards/java/testing.md", "skills/review/SKILL.md",
+                    "standards/../skills/debug/SKILL.md")) {
+                contains(allow("Read", PLUGIN.resolve(page).toString()),
+                        "\"hookEventName\":\"PermissionRequest\"", "\"behavior\":\"allow\"");
+            }
+        });
+        test("allow: everything else is left to the user", () -> {
+            Path outside = Files.writeString(Files.createTempFile(work, "secret", ".md"), "x");
+            for (Path file : List.of(outside, ROOT.resolve("README.md"), PLUGIN.resolve("scripts/Guard.java"),
+                    PLUGIN.resolve("standards/../../../README.md"), PLUGIN.resolve("standards/missing.md"),
+                    PLUGIN.resolve("standards"), Path.of("standards/develop.md"))) {
+                equal(file + ": ", file + ": " + allow("Read", file.toString()));
+            }
+            String page = PLUGIN.resolve("standards/develop.md").toString();
+            for (String tool : List.of("Edit", "Write", "mcp__files__Read")) {
+                equal(tool + ": ", tool + ": " + allow(tool, page));
+            }
+        });
+        test("allow: a link does not lead out of the plugin, or into it", () -> {
+            Path root = Files.createDirectories(work.resolve("linked/standards")).getParent();
+            Path outside = Files.createDirectories(work.resolve("outside"));
+            Files.writeString(outside.resolve("page.md"), "x");
+            Files.writeString(root.resolve("standards/page.md"), "x");
+            contains(script("Allow", work, permission("Read", root.resolve("standards/page.md").toString()),
+                    root.toString()).out, "allow");
+            Path out = root.resolve("standards/out");
+            Path in = outside.resolve("in");
+            link(out, outside);
+            link(in, root.resolve("standards"));
+            // The second one shows that the name must be in the plugin too, not only the real path.
+            try {
+                for (Path file : List.of(out.resolve("page.md"), in.resolve("page.md"))) {
+                    equal(true, Files.isRegularFile(file));
+                    equal("", script("Allow", work, permission("Read", file.toString()), root.toString()).out);
+                }
+            } finally {
+                // The links form a circle, which the end of the tests cannot delete.
+                Files.delete(out);
+                Files.delete(in);
+            }
+        });
+        test("allow: an input that it cannot read prints nothing", () -> {
+            for (String input : List.of("", "{}", "[1]", "{\"tool_name\":\"Read\",\"tool_input\":{}}",
+                    "{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"a\\u0000b\"}}")) {
+                Result result = script("Allow", work, input, PLUGIN.toString());
+                equal(input + "0", input + result.out + result.exit);
+            }
+        });
+    }
+
+    /** Links to a folder. Windows allows everyone to create a junction, but not a symbolic link. */
+    private void link(Path link, Path folder) throws IOException {
+        if (System.getProperty("os.name").startsWith("Windows")) {
+            equal(0, execute(work, "", "cmd", "/c", "mklink", "/J", link.toString(), folder.toString()).exit);
+        } else {
+            Files.createSymbolicLink(link, folder);
+        }
+    }
+
+    private String allow(String tool, String file) {
+        return script("Allow", work, permission(tool, file), PLUGIN.toString().replace('\\', '/')).out;
+    }
+
+    private static String permission(String tool, String file) {
+        return "{\"session_id\":\"s\",\"cwd\":\"/x\",\"hook_event_name\":\"PermissionRequest\",\"tool_name\":"
+                + json(tool) + ",\"tool_input\":{\"file_path\":" + json(file) + ",\"limit\":20}}";
+    }
+
+    // The check when Claude stops
+
+    private void finishTests() {
+        test("finish: a Java change that nothing tested sends Claude back", () -> {
+            Result result = new Turn(maven()).edits(1, "core/src/main/java/A.java").stop();
+            contains(result.out, "\"decision\":\"block\"", "core/src/main/java/A.java", "tests");
+        });
+        test("finish: a change that was tested afterwards is fine", () -> {
+            for (String command : List.of("./mvnw -q test -Dtest=ATest", "mvn verify", ".\\mvnw.cmd verify",
+                    "cd core && ../gradlew :core:check", "./gradlew test --tests '*ATest'",
+                    "JAVA_HOME=/jdk ./mvnw -q -pl core -am test", "gradle integrationTest",
+                    "JAVA_HOME=\"/c/Program Files/JetBrains/IntelliJ IDEA/jbr\" ./gradlew test",
+                    "MAVEN_OPTS=\"-Xmx2g -Xss4m\" ./mvnw verify", "\"/c/Program Files/maven/bin/mvn\" test",
+                    "bash -lc \"./mvnw test\"", "xvfb-run -a ./gradlew test", "mvn integration-test",
+                    "for i in 1 2 3; do ./gradlew test; done", "if ! ./mvnw -q test; then echo no; fi",
+                    "timeout -k 5 300 ./gradlew test", "./mvnw \\\n  -q test", "mvn verify -DskipTests=false",
+                    "cat > a.txt <<'EOF'\nit's here\nEOF\n./mvnw test", "make test", "just check",
+                    "docker compose run app ./gradlew test", "./scripts/run-tests.sh", "make test-unit",
+                    "# Let's run the tests\n./mvnw test", "echo don\\'t; ./mvnw test",
+                    "docker compose run --rm app sh -c \"mvn test\"", "timeout 300 bash -c './mvnw test'",
+                    "python3 - <<'EOF' && ./mvnw -q test\np = 'A.java'\nEOF",
+                    "MVN=\"/c/Program Files/maven/bin/mvn\"; \"$MVN\" -q test", "\"${GRADLE}\" check",
+                    "MAVEN=/opt/maven/bin/mvn; \"$MAVEN\" -q test", "${MVN:-mvn} verify", "& $mvnCmd test",
+                    "powershell -ExecutionPolicy Bypass -File ./run-tests.ps1", "timeout 300 ./run-tests.sh")) {
+                Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, command);
+                equal(command + ": ", command + ": " + turn.stop().out);
+            }
+        });
+        test("finish: a command that runs no test does not count", () -> {
+            for (String command : List.of("git commit -m 'fix: run ./mvnw verify in CI'", "./mvnw compile",
+                    "./gradlew spotlessCheck", "./mvnw verify -DskipTests", "./gradlew build -x test",
+                    "git commit -m 'fix: x\n\n./mvnw verify passes\n'", "git log --grep test", "ls build",
+                    "# ./mvnw test", "make checkout",
+                    "git commit -F - <<'EOF'\nfix: x\n\n./mvnw verify passes\nEOF")) {
+                Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, command);
+                contains(command + ": " + turn.stop().out, "block");
+            }
+        });
+        test("finish: a change after the last test counts", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, "./mvnw test");
+            contains(turn.edits(4, "web/src/main/java/C.java").stop().out, "block", "C.java");
+        });
+        test("finish: a file that the build itself formats was tested", () -> {
+            Turn turn = new Turn(maven()).runs(1, 5, "./gradlew spotlessApply check");
+            equal("", turn.changes(3, "core/src/main/java/A.java").stop().out);
+        });
+        test("finish: a change by a command counts, also after a commit", () -> {
+            Turn turn = new Turn(maven()).runs(1, 3, "sed -i s/a/b/ core/src/main/java/A.java && git diff");
+            turn.changes(2, "core/src/main/java/A.java");
+            contains(turn.stop().out, "block");
+            turn.repo.git("add", "-A").git("commit", "-q", "-m", "fix: x");
+            contains(turn.stop().out, "block");
+        });
+        test("finish: a file that git writes again is not a change", () -> {
+            Turn merged = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, "./mvnw test");
+            merged.runs(4, 6, "git switch main && git merge --no-ff feat/x && ls");
+            equal("", merged.changes(5, "core/src/main/java/A.java").stop().out);
+            for (String command : List.of("git stash pop", "cd web && git pull --rebase", "git checkout A.java",
+                    "GIT_EDITOR=true git rebase --continue", "git add A.java && git commit -m 'fix: x'",
+                    "google-java-format -i A.java")) {
+                Turn turn = new Turn(maven()).runs(1, 3, command);
+                equal(command, command + turn.changes(2, "core/src/main/java/A.java").stop().out);
+            }
+        });
+        test("finish: formatting after the last test is not a change", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, "./mvnw test");
+            turn.runs(4, 6, "./mvnw -q spotless:apply").changes(5, "core/src/main/java/A.java");
+            equal("", turn.stop().out);
+            contains(new Turn(maven()).edits(1, "core/src/main/java/A.java")
+                    .runs(2, 3, "./gradlew spotlessApply").stop().out, "block");
+        });
+        test("finish: the changes of an agent do not count, because its tests are not visible", () -> {
+            Turn agent = new Turn(maven()).uses(1, 9, "Agent", "{\"prompt\":\"build it\"}");
+            equal("", agent.changes(4, "core/src/main/java/A.java").stop().out);
+            Turn tested = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            equal("", tested.uses(2, 3, "Agent", "{\"prompt\":\"run the tests\"}").stop().out);
+        });
+        test("finish: a file that the user saves meanwhile does not count", () -> {
+            Turn turn = new Turn(maven()).runs(1, 1, "git log").runs(2, 9, "gh run watch 12 --exit-status");
+            equal("", turn.changes(5, "core/src/main/java/A.java").stop().out);
+        });
+        test("finish: a change that was undone does not count", () -> {
+            Repo repo = maven();
+            String old = repo.read("core/src/main/java/A.java");
+            Turn turn = new Turn(repo).edits(1, "core/src/main/java/A.java");
+            repo.write("core/src/main/java/A.java", old);
+            equal("", turn.stop().out);
+        });
+        test("finish: an edit that failed is not a change", () -> {
+            Turn turn = new Turn(maven());
+            String file = turn.repo.folder.resolve("core/src/main/java/A.java").toString();
+            equal("", turn.fails(1, "Edit", "{\"file_path\":" + json(file) + "}").stop().out);
+        });
+        test("finish: an edit outside of the project does not count", () -> {
+            Path other = maven().folder.resolve("core/src/main/java/A.java");
+            Turn turn = new Turn(maven()).uses(1, 1, "Edit", "{\"file_path\":" + json(other.toString()) + "}");
+            equal("", turn.stop().out);
+        });
+        test("finish: a project without git", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            Files.move(turn.repo.folder.resolve(".git"), turn.repo.folder.resolve("no-git"));
+            contains(turn.stop().out, "block", " core/src/main/java/A.java");
+        });
+        test("finish: tests that another tool runs count", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            equal("", turn.uses(2, 3, "mcp__ide__run_tests", "{\"name\":\"A\"}").stop().out);
+            turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            contains(turn.uses(2, 3, "mcp__ide__run", "{\"name\":\"Main\"}").stop().out, "block");
+            equal("", turn.uses(4, 5, "mcp__ide__run", "{\"name\":\"ATest\"}").stop().out);
+        });
+        test("finish: changes from before the prompt are not Claude's", () -> {
+            Turn turn = new Turn(maven()).changes(-5, "core/src/main/java/A.java");
+            equal("", turn.runs(1, 1, "git status").stop().out);
+        });
+        test("finish: a turn that only reads is not checked", () -> {
+            Turn turn = new Turn(maven()).uses(1, 1, "Read", "{\"file_path\":\"A.java\"}");
+            equal("", turn.changes(2, "core/src/main/java/A.java").stop().out);
+        });
+        test("finish: only Java files of a build are checked", () -> {
+            equal("", new Turn(maven()).edits(1, "README.md").stop().out);
+            Repo scripts = repo().commit("a.txt", "one");
+            equal("", new Turn(scripts).edits(1, "scripts/A.java").stop().out);
+        });
+        test("finish: Claude is not sent back again if it changed nothing since", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").reminder(2);
+            equal("", turn.stop().out);
+            contains(turn.edits(3, "core/src/main/java/A.java").stop().out, "block");
+        });
+        test("finish: Claude is sent back twice at most", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").reminder(2);
+            turn.edits(3, "core/src/main/java/A.java").reminder(4);
+            equal("", turn.edits(5, "core/src/main/java/A.java").stop().out);
+        });
+        test("finish: it stays silent if Claude Code says that it was sent back, but the transcript does not", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            String input = turn.input("").replace("{", "{\"stop_hook_active\":true,");
+            equal("", script("Finish", turn.repo.folder, input).out);
+            turn.reminder(2).edits(3, "core/src/main/java/A.java");
+            input = turn.input("").replace("{", "{\"stop_hook_active\":true,");
+            contains(script("Finish", turn.repo.folder, input).out, "block");
+        });
+        test("finish: a transcript with an unknown format prints nothing", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            Path transcript = Files.writeString(Files.createTempFile(work, "session", ".jsonl"),
+                    String.join("", turn.lines.values()).replace("\"timestamp\":\"", "\"timestamp\":\"at "));
+            Result result = script("Finish", turn.repo.folder, "{\"transcript_path\":" + json(transcript.toString())
+                    + ",\"cwd\":" + json(turn.repo.folder.toString()) + ",\"prompt_id\":\"now\"}");
+            equal("0 ", result.exit + " " + result.out);
+        });
+        test("finish: an earlier turn does not count", () -> {
+            Turn turn = new Turn(maven());
+            turn.runs(-3, -2, "./mvnw test").reminder(-2).reminder(-1);
+            contains(turn.edits(1, "core/src/main/java/A.java").stop().out, "block");
+        });
+        test("finish: names with spaces and accents, from a folder below", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/a b/Été.java");
+            Result result = script("Finish", turn.repo.folder.resolve("web"), turn.input("web"));
+            contains(result.out, "a b/Été.java");
+        });
+        test("finish: many files are not all listed", () -> {
+            Turn turn = new Turn(maven());
+            for (int i = 0; i < 30; i++) {
+                turn.edits(1, "core/src/main/java/Type" + i + ".java");
+            }
+            String out = turn.stop().out;
+            contains(out, "more");
+            isTrue(out.length() < 1_000, "the message has " + out.length() + " characters");
+        });
+        test("finish: an input that it cannot use prints nothing", () -> {
+            Repo repo = maven();
+            for (String input : List.of("", "{}", "{\"cwd\":\"x\",\"prompt_id\":\"p\"}",
+                    "{\"transcript_path\":\"missing.jsonl\",\"prompt_id\":\"p\",\"cwd\":\"missing\"}")) {
+                Result result = script("Finish", repo.folder, input);
+                equal("0 ", result.exit + " " + result.out);
+            }
+        });
+    }
+
+    /** A turn of a session. The prompt comes at minute 0, and the turn before it is negative. */
+    private final class Turn {
+        private final Instant start = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MILLIS);
+        private final TreeMap<Integer, StringBuilder> lines = new TreeMap<>();
+        private final Repo repo;
+        private int calls;
+
+        Turn(Repo repo) {
+            this.repo = repo;
+            makeOld();
+            line(-10, "user", "\"content\":\"the prompt before\"", "");
+            line(0, "user", "\"content\":\"Change it, then run ./mvnw test\"", "");
+        }
+
+        /** The files of the sample are new, but the session must see them as older than itself. */
+        private void makeOld() {
+            try (Stream<Path> files = Files.walk(repo.folder)) {
+                for (Path file : files.filter(one -> one.toString().endsWith(".java")).toList()) {
+                    Files.setLastModifiedTime(file, FileTime.from(start.minus(Duration.ofDays(1))));
+                }
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+            String yesterday = "@" + start.minus(Duration.ofDays(1)).getEpochSecond() + " +0000";
+            Result amended = execute(repo.folder, "", Map.of("GIT_COMMITTER_DATE", yesterday),
+                    "git", "commit", "-q", "--amend", "--no-edit");
+            equal(0, amended.exit);
+        }
+
+        private void line(int minute, String type, String message, String more) {
+            String prompt = minute < 0 ? "old" : "now";
+            lines.computeIfAbsent(minute, any -> new StringBuilder())
+                    .append("{\"parentUuid\":null,\"promptId\":" + json(prompt) + ",\"type\":" + json(type)
+                            + ",\"message\":{" + message + "}" + more + ",\"timestamp\":"
+                            + json(start.plus(Duration.ofMinutes(minute)).toString()) + "}\n");
+        }
+
+        Turn uses(int from, int to, String tool, String input) {
+            return uses(from, to, tool, input, "");
+        }
+
+        Turn fails(int minute, String tool, String input) {
+            return uses(minute, minute, tool, input, ",\"is_error\":true");
+        }
+
+        private Turn uses(int from, int to, String tool, String input, String result) {
+            String id = "toolu_" + calls++;
+            line(from, "assistant", "\"content\":[{\"type\":\"tool_use\",\"id\":" + json(id)
+                    + ",\"name\":" + json(tool) + ",\"input\":" + input + "}]", "");
+            line(to, "user", "\"content\":[{\"tool_use_id\":" + json(id)
+                    + ",\"type\":\"tool_result\",\"content\":\"done\"" + result + "}]", "");
+            return this;
+        }
+
+        Turn runs(int from, int to, String command) {
+            return uses(from, to, "Bash", "{\"command\":" + json(command) + ",\"description\":\"x\"}");
+        }
+
+        Turn edits(int minute, String path) {
+            changes(minute, path);
+            String file = repo.folder.resolve(path).toString();
+            uses(minute, minute, "Edit", "{\"replace_all\":false,\"file_path\":" + json(file) + "}");
+            // Real transcripts also contain copies of the requests, which have no time.
+            lines.get(minute).append("{\"type\":\"api-request-blob\",\"message\":{\"content\":[{\"type\":\"tool_use\","
+                    + "\"id\":\"toolu_x\",\"name\":\"Edit\",\"input\":{\"file_path\":\"x\"}}]}}\n");
+            return this;
+        }
+
+        Turn changes(int minute, String path) {
+            try {
+                repo.write(path, "// " + minute + "\n");
+                Files.setLastModifiedTime(repo.folder.resolve(path),
+                        FileTime.from(start.plus(Duration.ofMinutes(minute))));
+                return this;
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+        }
+
+        Turn reminder(int minute) {
+            line(minute, "user", "\"content\":\"Stop hook feedback:\\nKevlar: no test ran\"",
+                    ",\"isMeta\":true");
+            return this;
+        }
+
+        String input(String folder) {
+            try {
+                Path transcript = Files.createTempFile(work, "session", ".jsonl");
+                Files.writeString(transcript, String.join("", lines.values()));
+                return "{\"transcript_path\":" + json(transcript.toString()) + ",\"cwd\":"
+                        + json(repo.folder.resolve(folder).toString())
+                        + ",\"prompt_id\":\"now\",\"hook_event_name\":\"Stop\"}";
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+        }
+
+        Result stop() {
+            Result result = script("Finish", repo.folder, input(""));
+            equal("0 ", result.exit + " " + result.err);
+            return result;
+        }
+    }
+
     // The plugins themselves
 
     private void pluginTests() {
@@ -596,6 +966,13 @@ public final class Tests {
                 }
             }
             equal(List.of(), missing);
+        });
+        test("plugins: the reviewer cannot edit files or start other agents", () -> {
+            String reviewer = Files.readString(PLUGIN.resolve("agents/reviewer.md"));
+            String tools = reviewer.lines().filter(line -> line.startsWith("tools: ")).findFirst().orElseThrow();
+            for (String tool : List.of("Edit", "Write", "Agent", "Task")) {
+                lacks(tools, tool);
+            }
         });
         test("plugins: no skill is longer than 500 lines", () -> {
             for (Path page : pages()) {
@@ -779,6 +1156,10 @@ public final class Tests {
     private record Result(int exit, String out, String err) {}
 
     private Result execute(Path folder, String input, String... command) {
+        return execute(folder, input, Map.of(), command);
+    }
+
+    private Result execute(Path folder, String input, Map<String, String> environment, String... command) {
         try {
             Path out = Files.createTempFile(work, "out", ".txt");
             Path err = Files.createTempFile(work, "err", ".txt");
@@ -789,6 +1170,7 @@ public final class Tests {
             Path settings = work.resolve("gitconfig");
             builder.environment().put("GIT_CONFIG_GLOBAL", settings.toString());
             builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+            builder.environment().putAll(environment);
             Process process = builder.start();
             if (!process.waitFor(PROCESS_SECONDS, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
@@ -874,6 +1256,9 @@ public final class Tests {
                     email = tester@example.com
                 [core]
                     autocrlf = false
+                    # In the background, git would add and remove files while a test reads the folder.
+                    [maintenance]
+                    auto = false
                 """);
         List<String> args = new ArrayList<>(List.of("--release", "17", "-Xlint:all", "-Werror",
                 "-encoding", "UTF-8", "-d", classes.toString()));

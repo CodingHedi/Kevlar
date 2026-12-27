@@ -14,9 +14,12 @@ Before anything else, read @plugins/kevlar/standards/develop.md and follow it.
 - `standards/develop.md` is printed at the start of every session in a Java project. Claude
   Code cuts the output of a hook at 10,000 characters. `tests/Tests.java` fails if the page
   and the project's facts can exceed 8,000.
-- The body of a skill refers to the files of its plugin with `${CLAUDE_PLUGIN_ROOT}`. A plugin
-  cannot read the files of another plugin.
-- Increase `version` in `plugin.json` when you change a plugin. Otherwise, the people who
+- Skills and agents refer to the files of the plugin with `${CLAUDE_PLUGIN_ROOT}`.
+- The description of each skill is a part of every session. Keep it short, and say when to use the
+  skill, because Claude chooses the skill from it.
+- `scripts/Finish.java` reads the session's transcript, whose format can change with a new version of
+  Claude Code. If it cannot read it, it must do nothing.
+- Increase `version` in `plugin.json` when you change the plugin. Otherwise, the people who
   installed it from a git host do not get the change.
 
 ## Checks
@@ -25,7 +28,6 @@ Before anything else, read @plugins/kevlar/standards/develop.md and follow it.
 java tests/Tests.java
 claude plugin validate . --strict
 claude plugin validate plugins/kevlar --strict
-claude plugin validate plugins/kevlar-gdx --strict
 ```
 
 The evals in `evals/` call a model, so they use your quota. Run them only after a change to a

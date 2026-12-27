@@ -1,6 +1,6 @@
 ---
 name: implement
-description: Build a change that the user agreed to in a Java project, from the plan to a pull request. Writes the plan as points that can be checked, creates a branch, builds each point test first, has new agents review the result, runs every check, opens the pull request, watches CI and reports the proof for each point. Use when the user asks to implement, build, add, fix or refactor something in a Java or Spring project, or says to go ahead with a plan. Do not use while a plan is still being discussed, for a question, or for a few lines with an obvious effect.
+description: Use this skill when the user asks to implement, build, add, fix or refactor something in a Java or Spring project or a libGDX game, or says to go ahead with a plan. Writes the plan as points that can be checked, creates a branch, builds each point test first, has the reviewer agent check the result, runs every check, opens the pull request, watches CI and reports the proof for each point. Do not use while a plan is still being discussed, for a question, or for a few lines with an obvious effect.
 argument-hint: "[plan]"
 license: MIT
 ---
@@ -58,17 +58,11 @@ When all points are built, try the change in the running program if possible: ca
 
 ## 5. Have the change reviewed
 
-Run every check of the project first, and commit. Then run these reviews, one after the other:
+Run every check of the project first, and commit. Then start the agent `kevlar:reviewer`. It has not written the code, so it sees it without your assumptions. It chooses the checklists for the change itself.
 
-| Review | Run it if |
-| --- | --- |
-| `${CLAUDE_PLUGIN_ROOT}/skills/review/SKILL.md` | the change has code |
-| `${CLAUDE_PLUGIN_ROOT}/skills/review-standard/SKILL.md` | the change has Java code |
-| `${CLAUDE_PLUGIN_ROOT}/skills/review-documentation/SKILL.md` | the change edits documentation, or changes something that the documentation describes |
+If the change is about 30 lines or less, or if the session cannot start an agent, do the review yourself, with the checklists that `${CLAUDE_PLUGIN_ROOT}/agents/reviewer.md` lists.
 
-Start a new agent for each review, because an agent that has not written the code finds more mistakes. If the change is about 30 lines or less, or if the session cannot start an agent, do the review yourself.
-
-1. **Start the agent.** Give it the path of the skill, the folder, and the plan as the intent. Tell it to change nothing in the folder and to report its findings, its questions, and what it could not check. Say which choices the user made. Do not give your opinion of the code.
+1. **Start the agent.** Give it the folder, the range of commits, and the plan as the intent. Say which choices the user made. Do not give your opinion of the code.
 2. **Check each finding** against the code. Fix the valid ones, each bug with a test that fails first. Write down why you reject the others. If a finding needs a decision, ask the user.
 3. **Commit, and send the fixes** to the same agent, with the reasons for the rejected findings. It checks the fixes and looks for new problems.
 4. **Stop** after a pass without a valid finding, or after three passes. Then report what remains.
@@ -121,4 +115,5 @@ Start with what the user can do now, and the link of the pull request. Then:
 2. The important problems that the reviews found, and the findings that you rejected, with the reason.
 3. What was not checked, and why.
 4. The problems that you noticed outside this change.
-5. If there is one, the question for the user, last, with your recommendation.
+5. If a review found the same mistake several times, one line for the project's `CLAUDE.md` that could prevent it. Do not write it without the user's agreement.
+6. If there is one, the question for the user, last, with your recommendation.

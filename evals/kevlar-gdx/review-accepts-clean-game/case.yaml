@@ -1,6 +1,0 @@
-schema_version: "1.1"
-name: review-accepts-clean-game
-# Without its dependency, Claude Code turns kevlar-gdx off, and the run has no plugin at all.
-plugins: ["../../../plugins/kevlar-gdx", "../../../plugins/kevlar"]
-context:
-  scaffold_script: copy-project.sh
