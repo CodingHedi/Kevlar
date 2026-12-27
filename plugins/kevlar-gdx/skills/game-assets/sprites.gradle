@@ -1,0 +1,65 @@
+// Copy to gradle/sprites.gradle, and add this line to the root build.gradle:
+//   apply from: 'gradle/sprites.gradle'
+//
+// art/sprites/**/*.aseprite  --exportSprites-->  build/sprites/<name>_<tag>_<frame>.png
+//                            --packSprites---->  assets/atlas/sprites.atlas and .png
+//
+// Commit the .aseprite files and the atlas, because CI has no Aseprite. If `aseprite` is not on
+// the PATH, set its place in the gradle.properties of your home folder, not in the project:
+//   asepritePath=C:/path/to/aseprite.exe
+
+configurations {
+  spritePacker
+}
+
+repositories {
+  mavenCentral()
+}
+
+dependencies {
+  spritePacker "com.badlogicgames.gdx:gdx-tools:$gdxVersion"
+}
+
+interface SpriteServices {
+  @Inject ExecOperations getExec()
+  @Inject FileSystemOperations getFiles()
+}
+
+def aseprite = providers.gradleProperty('asepritePath').orElse('aseprite')
+def art = fileTree('art/sprites') { include '**/*.aseprite' }
+def frames = layout.buildDirectory.dir('sprites')
+
+def exportSprites = tasks.register('exportSprites') {
+  group = 'assets'
+  description = 'Exports each tag of each Aseprite file as numbered images.'
+  def services = objects.newInstance(SpriteServices)
+  inputs.files(art)
+  outputs.dir(frames)
+  doLast {
+    services.files.delete { delete(frames) }
+    // A folder of the art becomes a part of the region's name: enemies/bat_fly.
+    art.visit { file ->
+      if (!file.directory) {
+        def folder = file.relativePath.parent.pathString
+        def target = frames.get().dir(folder.isEmpty() ? '.' : folder).asFile
+        services.exec.exec {
+          commandLine aseprite.get(), '--batch', file.file.path,
+              '--save-as', "$target/{title}_{tag}_{tagframe}.png"
+        }
+      }
+    }
+  }
+}
+
+tasks.register('packSprites', JavaExec) {
+  group = 'assets'
+  description = 'Packs the exported images into the atlas.'
+  dependsOn exportSprites
+  classpath = configurations.spritePacker
+  mainClass = 'com.badlogic.gdx.tools.texturepacker.TexturePacker'
+  def settings = file('art/pack.json')
+  inputs.dir(frames)
+  inputs.file(settings)
+  outputs.dir('assets/atlas')
+  args frames.get().asFile.path, file('assets/atlas').path, 'sprites', settings.path
+}
