@@ -791,6 +791,13 @@ public final class Tests {
             }
             equal(List.of(), missing);
         });
+        test("plugins: the reviewer cannot edit files or start other agents", () -> {
+            String reviewer = Files.readString(PLUGIN.resolve("agents/reviewer.md"));
+            String tools = reviewer.lines().filter(line -> line.startsWith("tools: ")).findFirst().orElseThrow();
+            for (String tool : List.of("Edit", "Write", "Agent", "Task")) {
+                lacks(tools, tool);
+            }
+        });
         test("plugins: no skill is longer than 500 lines", () -> {
             for (Path page : pages()) {
                 if (page.endsWith("SKILL.md")) {
