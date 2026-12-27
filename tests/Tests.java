@@ -582,8 +582,7 @@ public final class Tests {
             Path in = outside.resolve("in");
             link(out, outside);
             link(in, root.resolve("standards"));
-            // The second one shows that the name is compared before the file is opened. On Windows,
-            // opening a name such as \\host\share would send the user's sign-in to that host.
+            // The second one shows that the name must be in the plugin too, not only the real path.
             try {
                 for (Path file : List.of(out.resolve("page.md"), in.resolve("page.md"))) {
                     equal(true, Files.isRegularFile(file));
@@ -1257,6 +1256,9 @@ public final class Tests {
                     email = tester@example.com
                 [core]
                     autocrlf = false
+                    # In the background, git would add and remove files while a test reads the folder.
+                    [maintenance]
+                    auto = false
                 """);
         List<String> args = new ArrayList<>(List.of("--release", "17", "-Xlint:all", "-Werror",
                 "-encoding", "UTF-8", "-d", classes.toString()));
