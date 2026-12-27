@@ -25,9 +25,9 @@ import java.util.regex.Pattern;
  * Reads the hook's JSON from its input, and prints a decision only if a test is missing.
  *
  * <p>It looks only at the current turn, which starts with the prompt of the user. The session's
- * transcript has the time of each edit, command and test. For a file that a command changed, the
- * time of the file must be within the time of the command. Files outside of a Maven or Gradle build
- * do not count.
+ * transcript has the time of each edit, command and test. A file that a command changed counts if the
+ * command names a Java file, and if the time of the file is within the time of the command. Files
+ * outside of a Maven or Gradle build do not count, and neither do files that are as they were before.
  *
  * <p>A needless reminder is worse than a missing one, because it costs the user time in each turn.
  * So it stays silent if it is not sure: for files that git or a formatter writes, for the work of an
@@ -89,20 +89,24 @@ public final class Finish {
         String top = git(folder, "rev-parse", "--show-toplevel");
         // The real path, because git and the tools can write the same folder in different ways.
         Path root = (top == null ? folder : Path.of(top.strip())).toRealPath();
+        Set<String> candidates = top == null ? Set.of() : candidates(root, turn);
         Map<String, Instant> changes = new TreeMap<>();
         for (Map.Entry<Path, Instant> edit : turn.edits.entrySet()) {
             Path file = edit.getKey();
             if (file.toString().endsWith(".java") && Files.isRegularFile(file)
                     && isInBuild(file.toRealPath(), root)) {
-                changes.put(name(root, file.toRealPath()), edit.getValue());
+                String name = name(root, file.toRealPath());
+                if (top == null || candidates.contains(name)) {
+                    changes.put(name, edit.getValue());
+                }
             }
         }
-        for (String candidate : top == null || turn.commands.isEmpty() ? Set.<String>of() : candidates(root, turn)) {
+        for (String candidate : candidates) {
             Path file = root.resolve(candidate);
             if (Files.isRegularFile(file) && isInBuild(file, root)) {
                 Instant time = Files.getLastModifiedTime(file).toInstant();
                 if (turn.commands.stream().anyMatch(command -> command.contains(time))) {
-                    changes.merge(name(root, file), time, (a, b) -> a.isAfter(b) ? a : b);
+                    changes.merge(candidate, time, (a, b) -> a.isAfter(b) ? a : b);
                 }
             }
         }
@@ -198,6 +202,10 @@ public final class Finish {
             try (BufferedReader lines = new BufferedReader(
                     new InputStreamReader(Files.newInputStream(transcript), StandardCharsets.UTF_8))) {
                 for (String line = lines.readLine(); line != null; line = lines.readLine()) {
+                    if (!line.contains("\"timestamp\":\"")) {
+                        // For example a copy of a request, which repeats earlier entries.
+                        continue;
+                    }
                     if (turn.start != null) {
                         turn.add(line);
                     } else if (line.contains("\"type\":\"user\"") && prompt.equals(text(line, "promptId"))) {
@@ -241,7 +249,11 @@ public final class Finish {
                     if (shell.runsTests()) {
                         return new Call(Kind.TEST, null, from);
                     }
-                    return shell.rewritesFiles() ? null : new Call(Kind.COMMAND, null, from);
+                    return shell.changesJava() ? new Call(Kind.COMMAND, null, from) : null;
+                }
+                case "Agent", "Task" -> {
+                    // It can have run the tests. Its commands are in another transcript.
+                    return new Call(Kind.TEST, null, from);
                 }
                 default -> {
                     boolean test = tool.startsWith("mcp__") && tool.toLowerCase(Locale.ROOT).contains("test");
@@ -280,11 +292,7 @@ public final class Finish {
         }
 
         private static Instant time(String line) {
-            String time = text(line.substring(Math.max(0, line.lastIndexOf("\"timestamp\":"))), "timestamp");
-            if (time == null) {
-                throw new IllegalArgumentException("an entry of the transcript has no time");
-            }
-            return Instant.parse(time);
+            return Instant.parse(text(line.substring(line.lastIndexOf("\"timestamp\":\"")), "timestamp"));
         }
     }
 
@@ -297,15 +305,18 @@ public final class Finish {
         private static final Pattern BUILD_GOAL = Pattern.compile(
                 "(?:.*:)?(?:test|verify|check|build|install|package|deploy|integration-test|\\w+Tests?)");
         private static final Set<String> RUNNERS = Set.of("make", "just", "task", "ant", "bazel");
-        private static final Set<String> RUNNER_GOALS = Set.of("test", "tests", "check", "verify");
+        private static final Pattern RUNNER_GOAL = Pattern.compile("tests?(?:[-_:].*)?|check|verify");
         private static final Pattern TEST_SCRIPT =
                 Pattern.compile("(?i).*(?:test|check|verify)[^/\\\\]*\\.(?:sh|ps1|cmd|bat)");
         private static final Set<String> SHELLS = Set.of("bash", "sh", "zsh", "cmd", "pwsh", "powershell");
         private static final Pattern RUN_TEXT = Pattern.compile("-\\w*c|//?c|(?i:-command)");
 
-        /** Commands of git that write files which somebody changed before. */
+        /** Commands of git that write files which somebody changed before. A commit can format them. */
         private static final Set<String> GIT_WRITES = Set.of("switch", "checkout", "merge", "rebase", "pull",
-                "stash", "reset", "restore", "cherry-pick", "revert", "am", "apply");
+                "stash", "reset", "restore", "cherry-pick", "revert", "am", "apply", "commit");
+        private static final Pattern SETTING = Pattern.compile("\\w+=.*");
+
+        private final String text;
 
         private final boolean powershell;
         private final List<List<String>> commands = new ArrayList<>();
@@ -313,16 +324,20 @@ public final class Finish {
         private StringBuilder word;
 
         Shell(String text, boolean powershell) {
+            this.text = text;
             this.powershell = powershell;
             split(TEXT_BLOCK.matcher(text).replaceAll(" "));
         }
 
         private void split(String text) {
             char quote = 0;
+            boolean comment = false;
             for (int i = 0; i < text.length(); i++) {
                 char c = text.charAt(i);
                 char next = i + 1 < text.length() ? text.charAt(i + 1) : 0;
-                if (quote != 0) {
+                if (comment) {
+                    comment = next != '\n';
+                } else if (quote != 0) {
                     if (c == quote) {
                         quote = 0;
                     } else if (c == '\\' && quote == '"' && !powershell && (next == '"' || next == '\\')) {
@@ -333,6 +348,12 @@ public final class Finish {
                     }
                 } else if (c == (powershell ? '`' : '\\') && next == '\n') {
                     i++;
+                } else if (c == '\\' && !powershell && "'\" ".indexOf(next) >= 0) {
+                    word = word == null ? new StringBuilder() : word;
+                    word.append(next);
+                    i++;
+                } else if (c == '#' && word == null) {
+                    comment = next != '\n';
                 } else if (c == '"' || c == '\'') {
                     quote = c;
                     word = word == null ? new StringBuilder() : word;
@@ -369,22 +390,24 @@ public final class Finish {
         }
 
         private boolean runsTests(List<String> command) {
-            String first = program(command.get(0));
-            if (first.equals("git")) {
+            if (first(command).equals("git")) {
                 return false;
             }
+            boolean shell = false;
             for (int i = 0; i < command.size(); i++) {
-                String program = program(command.get(i));
+                String word = command.get(i);
                 List<String> rest = command.subList(i + 1, command.size());
-                boolean isText = i > 0 && SHELLS.contains(first) && RUN_TEXT.matcher(command.get(i - 1)).matches();
-                if (isText && new Shell(command.get(i), powershell).runsTests()
-                        || BUILD_TOOLS.contains(program) && buildsWithTests(rest)
-                        || RUNNERS.contains(program) && rest.stream().anyMatch(RUNNER_GOALS::contains)) {
+                boolean isCommand = shell && RUN_TEXT.matcher(command.get(i - 1)).matches();
+                if (isCommand && new Shell(word, powershell).runsTests()
+                        || BUILD_TOOLS.contains(program(word)) && buildsWithTests(rest)
+                        || RUNNERS.contains(program(word))
+                                && rest.stream().anyMatch(goal -> RUNNER_GOAL.matcher(goal).matches())
+                        || TEST_SCRIPT.matcher(word).matches()) {
                     return true;
                 }
+                shell |= SHELLS.contains(program(word));
             }
-            String script = SHELLS.contains(first) && command.size() > 1 ? command.get(1) : command.get(0);
-            return TEST_SCRIPT.matcher(script).matches();
+            return false;
         }
 
         private static boolean buildsWithTests(List<String> args) {
@@ -401,11 +424,18 @@ public final class Finish {
             return tests;
         }
 
-        /** Whether git or a build without tests ran, which write files that were changed before. */
-        boolean rewritesFiles() {
-            return commands.stream().anyMatch(command -> program(command.get(0)).equals("git")
+        /** Whether the command can have changed Java code, and did more than to format it. */
+        boolean changesJava() {
+            return text.contains(".java") && commands.stream().noneMatch(command -> first(command).equals("git")
                     ? command.stream().anyMatch(GIT_WRITES::contains)
-                    : command.stream().anyMatch(word -> BUILD_TOOLS.contains(program(word))));
+                    : command.stream().map(Shell::program)
+                            .anyMatch(name -> BUILD_TOOLS.contains(name) || name.contains("format")));
+        }
+
+        /** The program of a command, after settings such as `JAVA_HOME=/jdk`. */
+        private static String first(List<String> command) {
+            return command.stream().filter(word -> !SETTING.matcher(word).matches())
+                    .findFirst().map(Shell::program).orElse("");
         }
 
         /** The name of a program without its folder and its ending. */

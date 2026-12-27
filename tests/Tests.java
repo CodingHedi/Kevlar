@@ -565,7 +565,10 @@ public final class Tests {
                     "for i in 1 2 3; do ./gradlew test; done", "if ! ./mvnw -q test; then echo no; fi",
                     "timeout -k 5 300 ./gradlew test", "./mvnw \\\n  -q test", "mvn verify -DskipTests=false",
                     "cat > a.txt <<'EOF'\nit's here\nEOF\n./mvnw test", "make test", "just check",
-                    "docker compose run app ./gradlew test", "./scripts/run-tests.sh")) {
+                    "docker compose run app ./gradlew test", "./scripts/run-tests.sh", "make test-unit",
+                    "# Let's run the tests\n./mvnw test", "echo don\\'t; ./mvnw test",
+                    "docker compose run --rm app sh -c \"mvn test\"", "timeout 300 bash -c './mvnw test'",
+                    "powershell -ExecutionPolicy Bypass -File ./run-tests.ps1", "timeout 300 ./run-tests.sh")) {
                 Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, command);
                 equal(command + ": ", command + ": " + turn.stop().out);
             }
@@ -574,6 +577,7 @@ public final class Tests {
             for (String command : List.of("git commit -m 'fix: run ./mvnw verify in CI'", "./mvnw compile",
                     "./gradlew spotlessCheck", "./mvnw verify -DskipTests", "./gradlew build -x test",
                     "git commit -m 'fix: x\n\n./mvnw verify passes\n'", "git log --grep test", "ls build",
+                    "# ./mvnw test", "make checkout",
                     "git commit -F - <<'EOF'\nfix: x\n\n./mvnw verify passes\nEOF")) {
                 Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, command);
                 contains(command + ": " + turn.stop().out, "block");
@@ -598,7 +602,9 @@ public final class Tests {
             Turn merged = new Turn(maven()).edits(1, "core/src/main/java/A.java").runs(2, 3, "./mvnw test");
             merged.runs(4, 6, "git switch main && git merge --no-ff feat/x && ls");
             equal("", merged.changes(5, "core/src/main/java/A.java").stop().out);
-            for (String command : List.of("git stash pop", "cd web && git pull --rebase", "git checkout -- .")) {
+            for (String command : List.of("git stash pop", "cd web && git pull --rebase", "git checkout A.java",
+                    "GIT_EDITOR=true git rebase --continue", "git add A.java && git commit -m 'fix: x'",
+                    "google-java-format -i A.java")) {
                 Turn turn = new Turn(maven()).runs(1, 3, command);
                 equal(command, command + turn.changes(2, "core/src/main/java/A.java").stop().out);
             }
@@ -613,10 +619,19 @@ public final class Tests {
         test("finish: the changes of an agent do not count, because its tests are not visible", () -> {
             Turn agent = new Turn(maven()).uses(1, 9, "Agent", "{\"prompt\":\"build it\"}");
             equal("", agent.changes(4, "core/src/main/java/A.java").stop().out);
+            Turn tested = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            equal("", tested.uses(2, 3, "Agent", "{\"prompt\":\"run the tests\"}").stop().out);
         });
         test("finish: a file that the user saves meanwhile does not count", () -> {
-            Turn turn = new Turn(maven()).runs(1, 1, "git log").runs(2, 2, "ls");
+            Turn turn = new Turn(maven()).runs(1, 1, "git log").runs(2, 9, "gh run watch 12 --exit-status");
             equal("", turn.changes(5, "core/src/main/java/A.java").stop().out);
+        });
+        test("finish: a change that was undone does not count", () -> {
+            Repo repo = maven();
+            String old = repo.read("core/src/main/java/A.java");
+            Turn turn = new Turn(repo).edits(1, "core/src/main/java/A.java");
+            repo.write("core/src/main/java/A.java", old);
+            equal("", turn.stop().out);
         });
         test("finish: an edit that failed is not a change", () -> {
             Turn turn = new Turn(maven());
@@ -728,6 +743,10 @@ public final class Tests {
             } catch (IOException error) {
                 throw new UncheckedIOException(error);
             }
+            String yesterday = "@" + start.minus(Duration.ofDays(1)).getEpochSecond() + " +0000";
+            Result amended = execute(repo.folder, "", Map.of("GIT_COMMITTER_DATE", yesterday),
+                    "git", "commit", "-q", "--amend", "--no-edit");
+            equal(0, amended.exit);
         }
 
         private void line(int minute, String type, String message, String more) {
@@ -762,7 +781,11 @@ public final class Tests {
         Turn edits(int minute, String path) {
             changes(minute, path);
             String file = repo.folder.resolve(path).toString();
-            return uses(minute, minute, "Edit", "{\"replace_all\":false,\"file_path\":" + json(file) + "}");
+            uses(minute, minute, "Edit", "{\"replace_all\":false,\"file_path\":" + json(file) + "}");
+            // Real transcripts also contain copies of the requests, which have no time.
+            lines.get(minute).append("{\"type\":\"api-request-blob\",\"message\":{\"content\":[{\"type\":\"tool_use\","
+                    + "\"id\":\"toolu_x\",\"name\":\"Edit\",\"input\":{\"file_path\":\"x\"}}]}}\n");
+            return this;
         }
 
         Turn changes(int minute, String path) {
@@ -1054,6 +1077,10 @@ public final class Tests {
     private record Result(int exit, String out, String err) {}
 
     private Result execute(Path folder, String input, String... command) {
+        return execute(folder, input, Map.of(), command);
+    }
+
+    private Result execute(Path folder, String input, Map<String, String> environment, String... command) {
         try {
             Path out = Files.createTempFile(work, "out", ".txt");
             Path err = Files.createTempFile(work, "err", ".txt");
@@ -1064,6 +1091,7 @@ public final class Tests {
             Path settings = work.resolve("gitconfig");
             builder.environment().put("GIT_CONFIG_GLOBAL", settings.toString());
             builder.environment().put("GIT_CONFIG_NOSYSTEM", "1");
+            builder.environment().putAll(environment);
             Process process = builder.start();
             if (!process.waitFor(PROCESS_SECONDS, TimeUnit.SECONDS)) {
                 process.destroyForcibly();
