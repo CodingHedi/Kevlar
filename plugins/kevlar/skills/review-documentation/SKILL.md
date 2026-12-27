@@ -2,7 +2,7 @@
 name: review-documentation
 description: Review documentation of a project for errors and unclear writing, for a pull request, a branch, uncommitted changes or a path. Checks that READMEs, guides, API descriptions and other pages match the code, and that they are easy to understand. With the `fix` argument, also corrects them and keeps the meaning. Use when the user asks to review, proofread or update documentation, to check whether it is still right, or to write it in plainer language. For code comments and Javadoc, use review-standard.
 argument-hint: "[fix] [target]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Review documentation

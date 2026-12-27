@@ -2,7 +2,7 @@
 name: setup-project
 description: Compare the build of a Java project with the standard, and add the checks that the user wants - formatter, Error Prone, NullAway, ArchUnit, wrapper, CI, .editorconfig and .gitattributes, for Maven or Gradle. Proposes first, and changes only what the user approves. Use when the user asks to set up a new Java project, to add quality checks, a formatter, static analysis or CI, or to bring a project up to standard.
 argument-hint: "[path]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Set up the checks of a project

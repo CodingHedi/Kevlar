@@ -1,4 +1,11 @@
-# Credits
+# License and credits
+
+Kevlar
+Copyright 2026 CodingHedi
+
+Kevlar is under the [Apache License 2.0](LICENSE), except for the pages in
+`plugins/kevlar/standards/java/`. They are under CC BY 4.0. The parts below that come from other
+authors keep their copyright notices.
 
 ## dev-standards, by Henauxg
 

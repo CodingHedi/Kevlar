@@ -2,7 +2,7 @@
 name: review-game
 description: Use this skill for every request to review, check or look over the code of a libGDX game (code that imports com.badlogic.gdx), and for stutter, a crash after a while, or a difference between platforms. It has the checklist of mistakes that only games have - resources that are never disposed, objects created in each frame, movement that depends on the frame rate, wrong viewports and resizing, progress that Android loses, code that a target platform does not support. With the `fix` argument, also corrects them. For general bugs, also use the review skill.
 argument-hint: "[fix] [target]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Review the code of a game

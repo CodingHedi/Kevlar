@@ -2,7 +2,7 @@
 name: new-game
 description: Use this skill when the user wants to start a new game or prototype with libGDX, or to set up a libGDX project. Creates a Java project for desktop, Android and the web that builds and has tests from the start. Asks for the platforms, the web backend and the kind of game, generates the project with gdx-liftoff, sets the Java version, and adds the package structure, a fixed simulation step, headless tests and CI.
 argument-hint: "[name] [kind of game]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Create a libGDX game

@@ -2,7 +2,7 @@
 name: optimize-game
 description: Use this skill when a libGDX game has a low frame rate, stutter, lag, high memory use, slow loading or a large download, or when the user asks to optimize it. Measures first, finds out whether the processor, the graphics card, garbage collection or loading is the cause, changes one thing, and measures again.
 argument-hint: "[what is slow]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Make a game faster
