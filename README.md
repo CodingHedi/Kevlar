@@ -17,9 +17,12 @@ They add no file to the projects that you work on, unless you ask for it with
 You need Claude Code, git, and a JDK 17 or later on the `PATH`.
 
 ```sh
-claude plugin marketplace add <path or git URL of this repository>
+claude plugin marketplace add CodingHedi/Kevlar
 claude plugin install kevlar@kevlar
 ```
+
+To work on Kevlar itself, clone it, and give the path of the clone instead of `CodingHedi/Kevlar`.
+Claude Code then reads the plugins directly from this folder.
 
 In the folder of a game, also add the second plugin. With `--scope local`, it is active only in
 this folder, and only for you:
