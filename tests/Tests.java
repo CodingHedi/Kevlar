@@ -39,7 +39,7 @@ public final class Tests {
 
     private static final Path ROOT = Path.of("").toAbsolutePath();
     private static final Path PLUGIN = ROOT.resolve("plugins/kevlar");
-    private static final List<String> SCRIPTS = List.of("Project", "Guard", "Scope", "Finish");
+    private static final List<String> SCRIPTS = List.of("Project", "Guard", "Scope", "Finish", "Allow");
     private static final long PROCESS_SECONDS = 60;
 
     private final Path work;
@@ -65,6 +65,7 @@ public final class Tests {
             tests.projectTests();
             tests.scopeTests();
             tests.finishTests();
+            tests.allowTests();
             tests.pluginTests();
             passed = tests.run(args.length == 0 ? "" : args[0]);
         } finally {
@@ -546,6 +547,57 @@ public final class Tests {
             Repo repo = maven().withOrigin("main").commit("core/src/main/java/A.java", "class A2 {}\n");
             contains(repo.scope().out, "since origin/main", "A.java (changed");
         });
+    }
+
+    // The permission to read the pages of the plugin
+
+    private void allowTests() {
+        test("allow: a page of the plugin", () -> {
+            for (String page : List.of("standards/develop.md", "standards/java/testing.md", "skills/review/SKILL.md",
+                    "standards/../skills/debug/SKILL.md")) {
+                contains(allow("Read", PLUGIN.resolve(page).toString()),
+                        "\"hookEventName\":\"PermissionRequest\"", "\"behavior\":\"allow\"");
+            }
+        });
+        test("allow: everything else is left to the user", () -> {
+            Path outside = Files.writeString(Files.createTempFile(work, "secret", ".md"), "x");
+            for (Path file : List.of(outside, ROOT.resolve("README.md"), PLUGIN.resolve("scripts/Guard.java"),
+                    PLUGIN.resolve("standards/../../../README.md"), PLUGIN.resolve("standards/missing.md"),
+                    PLUGIN.resolve("standards"), Path.of("standards/develop.md"))) {
+                equal(file + ": ", file + ": " + allow("Read", file.toString()));
+            }
+            String page = PLUGIN.resolve("standards/develop.md").toString();
+            for (String tool : List.of("Edit", "Write", "mcp__files__Read")) {
+                equal(tool + ": ", tool + ": " + allow(tool, page));
+            }
+        });
+        test("allow: a link in the plugin does not open a file outside of it", () -> {
+            Path root = Files.createDirectories(work.resolve("linked/standards")).getParent();
+            Path outside = Files.writeString(Files.createTempFile(work, "secret", ".md"), "x");
+            Path link = root.resolve("standards/page.md");
+            try {
+                Files.createSymbolicLink(link, outside);
+            } catch (IOException | UnsupportedOperationException error) {
+                return; // Windows allows links only to some users. The tests on Linux cover this.
+            }
+            equal("", script("Allow", work, permission("Read", link.toString()), root.toString()).out);
+        });
+        test("allow: an input that it cannot read prints nothing", () -> {
+            for (String input : List.of("", "{}", "[1]", "{\"tool_name\":\"Read\",\"tool_input\":{}}",
+                    "{\"tool_name\":\"Read\",\"tool_input\":{\"file_path\":\"a\\u0000b\"}}")) {
+                Result result = script("Allow", work, input, PLUGIN.toString());
+                equal(input + "0", input + result.out + result.exit);
+            }
+        });
+    }
+
+    private String allow(String tool, String file) {
+        return script("Allow", work, permission(tool, file), PLUGIN.toString().replace('\\', '/')).out;
+    }
+
+    private static String permission(String tool, String file) {
+        return "{\"session_id\":\"s\",\"cwd\":\"/x\",\"hook_event_name\":\"PermissionRequest\",\"tool_name\":"
+                + json(tool) + ",\"tool_input\":{\"file_path\":" + json(file) + ",\"limit\":20}}";
     }
 
     // The check when Claude stops

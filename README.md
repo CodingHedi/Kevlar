@@ -41,8 +41,8 @@ If git cannot access the repository, sign in to GitHub first, for example with `
 Then start a new session in a Java project. To check the installation, ask Claude: "Which build
 tool and Java version does this project use?" It can answer without opening a file.
 
-Claude reads the pages of Kevlar while it works. In its default permission mode, Claude Code asks you
-before it opens the first one. Allow it for the session.
+Claude reads the pages of Kevlar while it works. A hook allows it to read them without asking you. It
+allows nothing else.
 
 ## Why use it
 
@@ -242,8 +242,8 @@ Start a new session after each change.
 - **A review can miss a bug.** It does not replace the review of a person or the tests.
 - **Kevlar uses some time and quota.** The descriptions of its skills and its agent use about 1,800
   tokens in each session. In a Java project, the rules and facts add about 1,200. The hooks take half
-  a second to a second at the end of each answer and before each commit. A large change uses the most, because
-  of its reviews.
+  a second to a second at the end of each answer and before each commit. A large change uses the
+  most, because of its reviews.
 - **Android builds were not tested.** The project that a new game starts from was built and tested
   for desktop and the web only.
 
