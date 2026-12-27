@@ -368,7 +368,16 @@ public final class Tests {
         test("project: a libGDX game with a Java version per module", () -> {
             Repo repo = game();
             contains(repo.project().out, "Gradle", "libGDX 1.14.2", "Java 8 in core",
-                    "Java 17 in lwjgl3", "core, lwjgl3", "kevlar-gdx");
+                    "Java 17 in lwjgl3", "core, lwjgl3", "`standards/gdx/README.md`");
+        });
+        test("project: only the session of a game names the rules and the review for games", () -> {
+            String game = game().session().out;
+            contains(game, PLUGIN.toString().replace('\\', '/') + "/standards/gdx/README.md",
+                    "/kevlar:review-game");
+            lacks(game, "${CLAUDE_PLUGIN_ROOT}");
+            String shop = repo().commit("pom.xml", SPRING_POM).session().out;
+            lacks(shop, "gdx");
+            lacks(shop, "review-game");
         });
         test("project: a comment in a Gradle script hides only itself", () -> {
             Repo repo = repo().write("settings.gradle", """

@@ -1,6 +1,6 @@
 # libGDX standard
 
-These pages are for games written in Java with libGDX 1.14, for desktop, Android and the web. The Java rules of the `kevlar` plugin also apply, with the exceptions below.
+These pages are for games written in Java with libGDX 1.14, for desktop, Android and the web. The [Java standard](../java/README.md) also applies, with the exceptions below.
 
 | Page | Covers |
 | --- | --- |

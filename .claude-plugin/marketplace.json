@@ -3,17 +3,12 @@
   "owner": {
     "name": "CodingHedi"
   },
-  "description": "Java standards, workflow and reviews for Claude Code, with an add-on for libGDX games",
+  "description": "Java standards, workflow and reviews for Claude Code, also for Spring Boot and libGDX games",
   "plugins": [
     {
       "name": "kevlar",
       "source": "./plugins/kevlar",
-      "description": "Java and Spring standards, a plan-to-pull-request workflow, code reviews, and a guard on git commits"
-    },
-    {
-      "name": "kevlar-gdx",
-      "source": "./plugins/kevlar-gdx",
-      "description": "Standards and skills for libGDX games on desktop, Android and the web"
+      "description": "Java, Spring and libGDX standards, a plan-to-pull-request workflow, code reviews, and checks before a commit and at the end of a change"
     }
   ]
 }

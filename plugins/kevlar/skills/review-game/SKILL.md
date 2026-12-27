@@ -1,6 +1,6 @@
 ---
 name: review-game
-description: Use this skill for every request to review, check or look over the code of a libGDX game (code that imports com.badlogic.gdx), and for stutter, a crash after a while, or a difference between platforms. It has the checklist of mistakes that only games have - resources that are never disposed, objects created in each frame, movement that depends on the frame rate, wrong viewports and resizing, progress that Android loses, code that a target platform does not support. With the `fix` argument, also corrects them. For general bugs, also use the review skill of kevlar.
+description: Use this skill for every request to review, check or look over the code of a libGDX game (code that imports com.badlogic.gdx), and for stutter, a crash after a while, or a difference between platforms. It has the checklist of mistakes that only games have - resources that are never disposed, objects created in each frame, movement that depends on the frame rate, wrong viewports and resizing, progress that Android loses, code that a target platform does not support. With the `fix` argument, also corrects them. For general bugs, also use the review skill.
 argument-hint: "[fix] [target]"
 license: MIT
 ---
@@ -15,7 +15,7 @@ This skill looks for mistakes that compile, pass the tests, and appear only whil
 ## 1. Read the project
 
 - `settings.gradle` for the platforms, `gradle.properties` for the version of libGDX, and the Java level of `core`.
-- The pages in `${CLAUDE_PLUGIN_ROOT}/standards/`: `README.md`, `architecture.md`, `rendering_and_memory.md` and `platforms.md`.
+- The pages in `${CLAUDE_PLUGIN_ROOT}/standards/gdx/`: `README.md`, `architecture.md`, `rendering_and_memory.md` and `platforms.md`.
 - The main class, and how screens, batches and assets are created and disposed.
 
 Collect the changed files with `git diff` against the default branch, and also the new files of `git status`. For a path, take all of its code. Then find out for each method: does it run once, for each event, or in each frame? Follow the calls from `render()`, `act()`, `draw()` and the step of the simulation. The same line can be fine in one and a mistake in the other.

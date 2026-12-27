@@ -43,7 +43,7 @@ private final Pool<Bullet> bullets = new DefaultPool<>(Bullet::new);
 
 `Bullet` implements `Pool.Poolable`, and `reset()` clears all of its fields. Free an object once, and do not keep a reference to it. A pool is worth it only for objects that are created often.
 
-Do not optimize without a measurement outside of these rules. `/kevlar-gdx:optimize-game` says how to measure.
+Do not optimize without a measurement outside of these rules. `/kevlar:optimize-game` says how to measure.
 
 ## Drawing
 
@@ -51,7 +51,7 @@ Do not optimize without a measurement outside of these rules. `/kevlar-gdx:optim
 
 Each `flush` of a `SpriteBatch` is a call to the graphics card, and it is expensive. The batch flushes when the texture, the shader, the blending or the projection changes, and at `end()`.
 
-- Pack the images into one or a few atlases ([game assets](../skills/game-assets/SKILL.md)).
+- Pack the images into one or a few atlases ([game assets](../../skills/game-assets/SKILL.md)).
 - Use one batch for the whole program, with one `begin` and `end` for each camera.
 - Draw in the order of the layers, and inside a layer in the order of the textures.
 - A `ShapeRenderer` cannot run between `batch.begin()` and `batch.end()`.

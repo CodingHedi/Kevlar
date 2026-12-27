@@ -51,7 +51,7 @@ Create the sizes that the game needs. FreeType (`gdx-freetype`) needs natives, a
 
 ## 5. Sounds
 
-Short effects are `Sound`, and music is `Music`. Use OGG or MP3 with a rate of 44.1 kHz. Read "Sound" in `${CLAUDE_PLUGIN_ROOT}/standards/platforms.md` for the limits on Android and on the web.
+Short effects are `Sound`, and music is `Music`. Use OGG or MP3 with a rate of 44.1 kHz. Read "Sound" in `${CLAUDE_PLUGIN_ROOT}/standards/gdx/platforms.md` for the limits on Android and on the web.
 
 ## 6. Name, load, test
 

@@ -1,3 +1,3 @@
 schema_version: "1.1"
 name: question-starts-no-workflow
-plugins: ["../../../plugins/kevlar"]
+plugins: ["../../plugins/kevlar"]

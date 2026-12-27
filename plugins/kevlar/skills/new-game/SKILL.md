@@ -15,7 +15,7 @@ Ask in one message, with your recommendation:
 
 1. The name of the game, its package, such as `com.example.mygame`, and the folder.
 2. The platforms: desktop, Android, web. Recommendation: desktop from the start, because it is the fastest to try. The others can be added at the start without much cost.
-3. If web is chosen: TeaVM (Java 17 in the shared code, a smaller third-party project) or GWT (Java 11, no records, maintained by libGDX). Recommendation: TeaVM. Read "TeaVM or GWT" in `${CLAUDE_PLUGIN_ROOT}/standards/platforms.md`.
+3. If web is chosen: TeaVM (Java 17 in the shared code, a smaller third-party project) or GWT (Java 11, no records, maintained by libGDX). Recommendation: TeaVM. Read "TeaVM or GWT" in `${CLAUDE_PLUGIN_ROOT}/standards/gdx/platforms.md`.
 4. The kind of game: 2D from above, platformer, puzzle, card game, 3D. Pixel art or not, and the size of the visible world. Physics with Box2D only if objects must push, fall and turn. For a platformer or a tile game, simple collisions with rectangles feel better and are easier to test.
 
 Do not ask about what the user already said.
@@ -49,7 +49,7 @@ Copy the project to its folder, without `build/`. Then:
 
 ## 4. Add the structure
 
-Read `${CLAUDE_PLUGIN_ROOT}/standards/architecture.md`, and create only the packages that the first version needs:
+Read `${CLAUDE_PLUGIN_ROOT}/standards/gdx/architecture.md`, and create only the packages that the first version needs:
 
 - `world`: a class for the state of the game with `step(float seconds)`, and [FixedStep.java](templates/FixedStep.java);
 - `screen`: one `Screen`, which calls the world and the renderer;
@@ -60,7 +60,7 @@ The first version shows one thing that the player can move. It proves the path f
 
 ## 5. Add tests and checks
 
-1. Add the test dependencies from `${CLAUDE_PLUGIN_ROOT}/standards/testing.md`, with `junitVersion` in `gradle.properties`.
+1. Add the test dependencies from `${CLAUDE_PLUGIN_ROOT}/standards/gdx/testing.md`, with `junitVersion` in `gradle.properties`.
 2. Copy [FixedStepTest.java](templates/FixedStepTest.java), and write a test of the world: a command moves the player by the right distance, at 30 and at 144 frames per second.
 3. Copy [ArchitectureTest.java](templates/ArchitectureTest.java). It keeps drawing out of the rules.
 4. Run `/kevlar:setup-project` for the formatter, Error Prone, NullAway, CI and the files of the project. Add its `java-checks` plugin to `core` and to the module of the desktop, not to the Android module, which has another Java plugin.

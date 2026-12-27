@@ -47,7 +47,7 @@ You cannot measure the drawing without a window. Give the user the command and t
 
 | What you see | Probable cause | Look at |
 | --- | --- | --- |
-| the memory rises and falls like a saw, and frames stutter when it falls | objects are created in each frame | "No garbage in the loop" in `${CLAUDE_PLUGIN_ROOT}/standards/rendering_and_memory.md` |
+| the memory rises and falls like a saw, and frames stutter when it falls | objects are created in each frame | "No garbage in the loop" in `${CLAUDE_PLUGIN_ROOT}/standards/gdx/rendering_and_memory.md` |
 | the memory only rises | something is never disposed, or a list grows | screens, levels, listeners, pools |
 | many draw calls | too many textures, or changes of the state | the atlas, the order of drawing |
 | `draw` is short, but the frame is long, and a smaller window helps | the graphics card fills too many pixels | large transparent images on top of each other, full-screen shaders, blending for opaque backgrounds |

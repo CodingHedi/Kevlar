@@ -1,5 +1,5 @@
 schema_version: "1.1"
 name: review-accepts-clean-code
-plugins: ["../../../plugins/kevlar"]
+plugins: ["../../plugins/kevlar"]
 context:
   scaffold_script: copy-project.sh
