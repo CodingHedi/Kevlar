@@ -2,7 +2,7 @@
 name: game-assets
 description: Use this skill when the user adds or changes sprites, animations, tilesets, Tiled maps, fonts, music or sound effects in a libGDX game, sets up a texture atlas, uses Aseprite files, or has missing, blurred or wrong assets. Exports Aseprite files from the command line, packs them into an atlas with Gradle, names them in one class, and loads them with AssetManager.
 argument-hint: "[what to add]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Add assets to a game

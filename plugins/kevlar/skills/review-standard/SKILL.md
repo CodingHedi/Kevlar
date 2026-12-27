@@ -2,7 +2,7 @@
 name: review-standard
 description: Review Java and Spring code against the coding standard, for a pull request, a branch, uncommitted changes or a path. Covers design, naming, null, exceptions, organization, tests, Javadoc and build files, and cites the rule for each finding. With the `fix` argument, also corrects the code. Use when the user asks for a review of code quality, conventions, style or readability, or to make code follow the standard. For bugs and security holes, use review.
 argument-hint: "[fix] [target]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Review code against the standard

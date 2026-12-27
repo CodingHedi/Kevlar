@@ -274,7 +274,9 @@ The scripts need only the JDK and git. Run the tests with `java tests/Tests.java
 
 ## License and credits
 
-The code is under the [MIT license](LICENSE), and the Java standard is under
-[CC BY 4.0](plugins/kevlar/standards/java/LICENSE.md). Kevlar adapts the workflow and the standard
-of [dev-standards](https://github.com/Henauxg/dev-standards) by Henauxg to Java.
-[NOTICE.md](NOTICE.md) has the complete credits.
+Kevlar is under the [Apache License 2.0](LICENSE). Only the pages of the Java standard are under
+[CC BY 4.0](plugins/kevlar/standards/java/LICENSE.md), like the work that they adapt.
+
+Kevlar adapts the workflow and the standard of
+[dev-standards](https://github.com/Henauxg/dev-standards) by Henauxg to Java. [NOTICE.md](NOTICE.md)
+has the complete credits.

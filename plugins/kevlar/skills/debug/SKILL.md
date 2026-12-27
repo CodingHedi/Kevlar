@@ -2,7 +2,7 @@
 name: debug
 description: Use this skill before you explain or fix anything that does not work in a Java project - a stack trace, a Maven or Gradle build error, a failing or flaky test, a wrong result, a slow request, a memory problem, or a fix that did not help. Has a table of build failures with their causes. Reproduces the problem, states a cause that can be proven wrong, tests it, then fixes the cause with a test.
 argument-hint: "[problem]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Debug

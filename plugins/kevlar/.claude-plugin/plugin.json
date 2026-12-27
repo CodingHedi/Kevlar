@@ -1,10 +1,10 @@
 {
   "name": "kevlar",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Java, Spring and libGDX standards, a plan-to-pull-request workflow, code reviews, and checks before a commit and at the end of a change",
   "author": {
     "name": "CodingHedi"
   },
-  "license": "MIT AND CC-BY-4.0",
+  "license": "Apache-2.0 AND CC-BY-4.0",
   "keywords": ["java", "spring", "maven", "gradle", "libgdx", "code-review"]
 }

@@ -2,7 +2,7 @@
 name: review-architecture
 description: Evaluate the design of a Java module, package or whole application, after many changes or before a large one. Checks boundaries, dependencies, responsibilities, duplication, the data model, transactions, errors, testability and size, ranks what matters, and proposes a plan. Changes no code. Use when the user asks for an architecture or design review, whether the structure is still right, how to split or restructure something, or where to put a large new feature. For bugs use review, for conventions use review-standard.
 argument-hint: "[path] [focus]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Review the architecture

@@ -2,7 +2,7 @@
 name: review
 description: Review Java code for bugs and security holes, for a pull request, a branch, uncommitted changes or a path. Checks logic, edge cases, exceptions, concurrency, transactions, queries, SQL migrations, access rights, secrets and new dependencies, and gives a specific failure scenario for each finding. With the `fix` argument, also fixes the bugs, each with a test. Use when the user asks to review a change or a pull request, to look for bugs or security problems, or to check that code works. For style and conventions, use review-standard.
 argument-hint: "[fix] [target] [intent]"
-license: MIT
+license: Apache-2.0
 ---
 
 # Review code for bugs and security holes
