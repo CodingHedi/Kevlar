@@ -1,0 +1,59 @@
+# Build a large change with several agents
+
+Follow this page instead of step 5 of [SKILL.md](SKILL.md) if step 3 decided to split the change. Each part gets an agent `kevlar:builder`, which works in a git worktree of its own. You write the contract, merge the parts and check the result.
+
+## 1. Write the contract
+
+The contract is everything that one part must know about another one. Write it as files in the repository, on the branch of the change:
+
+| Parts | Contract |
+| --- | --- |
+| Back end and front end | the paths, the fields, the status codes and the errors, in the project's OpenAPI file if it has one. Also a sample of each request and response as a JSON file, which the tests of both parts read |
+| Rules and drawing of a game | the types that the drawing reads, and the commands that the rules accept |
+| Two modules or packages | the interface and the types between them, with Javadoc |
+
+1. Say what happens at the limits: an empty list, a missing value, an invalid value, the order of a list, the format of a date or an amount.
+2. In the same step, change each file that more than one part needs, such as `pom.xml`, `package.json`, a file with messages, or the file that registers the routes. Add the SQL migration if several parts read the new tables.
+3. Run every check, and commit. The parts start from this commit.
+4. Show the contract to the user, and continue. Wait for an answer only if it contains a decision from the list in step 2 of the skill.
+
+## 2. Start the builders
+
+Start all builders in one message, so that they work at the same time. Use at most three. A builder does not see this conversation. Give each one:
+
+- the full hash of the commit with the contract, and the name of its branch: `<branch of the change>-<part>`;
+- its points, word for word from the plan, and the decisions of the user that concern them;
+- the files or folders of its part, and the files of the contract;
+- what the other builders build, in one sentence for each.
+
+Then wait for the reports. Do not build a part yourself in the meantime, and do not change the files of a part.
+
+## 3. Merge the parts
+
+For each report:
+
+1. **Check it against git.** `git log --oneline <commit>..<branch>` shows the commits, and `git diff --stat <commit>..<branch>` shows the files. A file outside the part needs a reason.
+2. **Solve what stopped the builder.** If the contract must change, change and commit it yourself. Then send the hash and the reason to each builder that it concerns, and let it merge the commit. If a decision is open, ask the user. If a builder fails twice, build the rest of its part yourself.
+3. **Merge the branch** into the branch of the change: `git merge --no-ff <branch>`. If the project wants a linear history, use `git cherry-pick <commit>..<branch>`. The parts have different files, so a conflict means that a builder left its part. Read both sides before you solve it.
+
+While the worktrees exist, git shows `.claude/worktrees/` as a new folder if the project does not ignore it. Add files to a commit by their names, not with `git add -A`.
+
+## 4. Check the parts together
+
+Each builder tested its part with a replacement for the others. So nothing has tested the parts together yet:
+
+1. Run every check of the project.
+2. Write a test that uses both sides, if the project has a place for it. For a back end and a front end, the test of the controller compares its real response with the sample that the front end uses.
+3. Start the program, and try each point of the plan from the outside, as the end of step 5 of the skill describes.
+4. Look for code that two builders wrote twice, and for two names of the same thing.
+
+Then remove the worktrees and the branches of your builders. `git worktree list` shows the paths:
+
+```sh
+git worktree remove <path>
+git branch -d <branch>
+```
+
+If git refuses because a worktree is locked, run `git worktree unlock <path>` first. If it refuses for another reason, look at what is not merged. Do not use `--force` or `-D`.
+
+Continue with step 6 of the skill. The reviewer gets the whole change, not one part.

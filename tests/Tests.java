@@ -1231,6 +1231,28 @@ public final class Tests {
                 lacks(tools, tool);
             }
         });
+        test("plugins: a builder has a worktree of its own and starts no other agents", () -> {
+            List<String> builder = Files.readString(PLUGIN.resolve("agents/builder.md")).lines().toList();
+            isTrue(builder.contains("isolation: worktree"), "two builders would edit the same folder");
+            String refused = builder.stream().filter(line -> line.startsWith("disallowedTools: "))
+                    .findFirst().orElseThrow();
+            contains(refused, "Agent", "Task", "Workflow");
+        });
+        test("plugins: each skill and agent that a page names exists", () -> {
+            List<String> missing = new ArrayList<>();
+            var name = java.util.regex.Pattern.compile("\\bkevlar:([a-z][a-z-]*[a-z])");
+            List<Path> pages = new ArrayList<>(pages());
+            pages.add(ROOT.resolve("README.md"));
+            for (Path page : pages) {
+                for (var found = name.matcher(Files.readString(page)); found.find(); ) {
+                    if (!Files.exists(PLUGIN.resolve("skills/" + found.group(1) + "/SKILL.md"))
+                            && !Files.exists(PLUGIN.resolve("agents/" + found.group(1) + ".md"))) {
+                        missing.add(ROOT.relativize(page) + ": " + found.group());
+                    }
+                }
+            }
+            equal(List.of(), missing);
+        });
         test("plugins: no skill is longer than 500 lines", () -> {
             for (Path page : pages()) {
                 if (page.endsWith("SKILL.md")) {

@@ -25,7 +25,31 @@ Then read the code that the change touches, its tests, and one similar feature. 
    - the request can be understood in two ways that lead to different work;
    - it needs a decision that is expensive to reverse: a new dependency, a change of a public API, a migration that loses data, a new module, or a change of the access rights. Give your recommendation.
 
-## 3. Create the branch
+## 3. Judge the size
+
+Use the plan and the code that you have read. Count the points, and estimate the changed lines with their tests. Then look for parts that could be built at the same time.
+
+A part can be built by an agent of its own only if all of this is true:
+
+- **It has its own files.** No other part changes them. A few shared files are fine if you can change them before the parts start.
+- **It needs little from the other parts.** You can write down now what they exchange, such as an API or an interface.
+- **It can be tested alone.**
+- **It is large enough**: about 300 changed lines or more. Each agent first reads the rules and the code again, so a small part costs more than it saves.
+
+| Size | Build it |
+| --- | --- |
+| Fewer than two such parts, which is the usual case | yourself, point by point |
+| Two or three such parts | with one agent for each part, as [split.md](split.md) describes |
+| More than about 1,500 changed lines, or several features that are useful alone | in several pull requests. Propose the order, and ask before you start |
+
+- Good parts are a back end and a front end, the rules and the drawing of a game, or two modules with different tasks.
+- Bad parts are the controller, the service and the repository of one feature, the steps of a refactoring, or the code and its tests. They change together.
+- If you are not sure, build it yourself.
+- If the user asks for agents, or for none, do that. If the parts would change the same files, say so first.
+
+Write the result below the plan: the parts, their points and estimated lines, how you build the change, and the reason in one sentence. If the estimate turns out to be wrong while you build, say so and choose again.
+
+## 4. Create the branch
 
 ```sh
 git status --short
@@ -39,7 +63,9 @@ git switch -c feat/<topic> origin/<default branch>
 
 Run the project's tests once before the first change, so that you know which failures existed before.
 
-## 4. Build each point
+## 5. Build each point
+
+If you split the change, follow [split.md](split.md) instead, and use this step for what you build yourself.
 
 Read the pages of the standard that the point needs. The table in `develop.md` lists them. For each point:
 
@@ -56,7 +82,7 @@ If the same problem remains after two attempts to fix it, stop and follow `${CLA
 
 When all points are built, try the change in the running program if possible: call the endpoint, or start the application and read its log. Use a local database and `127.0.0.1`. Never connect to a shared or production system. Stop the program afterwards.
 
-## 5. Have the change reviewed
+## 6. Have the change reviewed
 
 Run every check of the project first, and commit. Then start the agent `kevlar:reviewer`. It has not written the code, so it sees it without your assumptions. It chooses the checklists for the change itself.
 
@@ -69,7 +95,7 @@ If the change is about 30 lines or less, or if the session cannot start an agent
 
 A bug that existed before this change goes into the report. Fix it only if the user agrees.
 
-## 6. Check the final state
+## 7. Check the final state
 
 1. Update the branch with the default branch: `git fetch origin`, then merge `origin/<default branch>`, or rebase if the project does that and the branch is not pushed yet.
 2. Run every check on the last commit, with the command from the project's facts. A result from before the last change is not valid.
@@ -77,7 +103,7 @@ A bug that existed before this change goes into the report. Fix it only if the u
 
 If a check fails that also fails on the default branch, say so. Do not hide it.
 
-## 7. Open the pull request
+## 8. Open the pull request
 
 ```sh
 git push -u origin <branch>
@@ -107,7 +133,7 @@ gh run watch <databaseId> --exit-status
 
 Do not merge, do not approve, and do not turn on automatic merging, unless the user or the project's rules say so.
 
-## 8. Report
+## 9. Report
 
 Start with what the user can do now, and the link of the pull request. Then:
 
