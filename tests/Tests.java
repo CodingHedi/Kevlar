@@ -722,6 +722,13 @@ public final class Tests {
             equal("", turn.stop().out);
             contains(turn.edits(6, "core/src/main/java/A.java").stop().out, "block");
         });
+        test("finish: an agent whose transcript has an unknown format counts as a test", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            Turn agent = turn.starts(2, 3);
+            contains(turn.stop().out, "block");
+            agent.lines.replaceAll((minute, line) -> new StringBuilder("{\"version\":2}\n"));
+            equal("", turn.stop().out);
+        });
         test("finish: a workflow counts as a test, because its agents are not visible", () -> {
             Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
             equal("", turn.uses(2, 2, "Workflow", "{\"name\":\"x\"}").stop().out);
@@ -819,6 +826,18 @@ public final class Tests {
             Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
             turn.report(4, turn.starts(2, 2), true);
             contains(turn.report(6, turn.starts(5, 5), true).stop().out, "block", "A.java");
+        });
+        test("finish: the report of a resumed agent belongs to the turn that resumed the agent", () -> {
+            for (boolean interactive : List.of(true, false)) {
+                Turn turn = new Turn(maven());
+                Turn agent = turn.starts(1, 1);
+                turn.report(2, agent, interactive).prompt(3, "Go on").edits(4, "core/src/main/java/A.java");
+                turn.prompt(5, "What did it say?").resumes(6, agent);
+                equal("", turn.report(7, agent, interactive).stop().out);
+                turn.reminder(8).reminder(9).prompt(10, "Fix it").edits(11, "web/src/main/java/C.java");
+                turn.resumes(12, agent).report(13, agent, interactive);
+                contains(turn.stop().out, "block", "C.java");
+            }
         });
         test("finish: a new prompt starts a new turn, also after the report of an agent", () -> {
             Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
@@ -981,6 +1000,12 @@ public final class Tests {
             uses(from, to, "Agent", "{}", "", from != to ? "" : ",\"toolUseResult\":{\"isAsync\":true,"
                     + "\"status\":\"async_launched\",\"agentId\":" + json(agent.id) + "}");
             return agent;
+        }
+
+        /** Sends a message to an agent that has ended, so that it works again in the background. */
+        Turn resumes(int minute, Turn agent) {
+            return uses(minute, minute, "SendMessage", "{}", "", ",\"toolUseResult\":{\"success\":true,"
+                    + "\"message\":\"Resuming agent\",\"resumedAgentId\":" + json(agent.id) + "}");
         }
 
         private String nextCall() {

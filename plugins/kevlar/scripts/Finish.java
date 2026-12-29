@@ -71,7 +71,8 @@ public final class Finish {
                     : Path.of(session.replaceFirst("\\.jsonl$", ""), "subagents"));
             List<Agent> below = agents.stream().filter(agent -> agent.isBelow(id, agents)).toList();
             if (below.stream().anyMatch(agent -> agent.isWorking(hook))) {
-                // It can still test the change. When it has ended, this script runs again.
+                // It can still test the change. Its report continues this turn, and then this script
+                // runs again. Without a terminal, an agent does not wait for the agents below it.
                 return;
             }
             turn.addTests(below);
@@ -212,7 +213,10 @@ public final class Finish {
      */
     private record Agent(String id, String parent, String call, Turn work) {
 
-        /** Reads all agents of a session. Beside the transcript of each one, a file says who started it. */
+        /**
+         * Reads the agents of a session, without those whose transcript has an unknown format. Beside
+         * each transcript, a file says who started the agent.
+         */
         static List<Agent> readAll(Path folder) throws IOException {
             // The result is null if there is no such folder.
             File[] files = folder.toFile().listFiles((any, name) -> name.matches("agent-.+\\.jsonl"));
@@ -221,8 +225,11 @@ public final class Finish {
                 String name = file.getName().replaceFirst("\\.jsonl$", "");
                 Path about = folder.resolve(name + ".meta.json");
                 String origin = Files.isRegularFile(about) ? Files.readString(about) : "";
-                agents.add(new Agent(name.substring("agent-".length()), text(origin, "parentAgentId"),
-                        text(origin, "toolUseId"), Turn.readAll(file.toPath())));
+                Turn work = Turn.readAll(file.toPath());
+                if (work.start != null) {
+                    agents.add(new Agent(name.substring("agent-".length()), text(origin, "parentAgentId"),
+                            text(origin, "toolUseId"), work));
+                }
             }
             return agents;
         }
@@ -326,8 +333,8 @@ public final class Finish {
                     }
                     Matcher report = REPORT.matcher(line);
                     if (!decided && report.find()) {
-                        String agent = report.group(1) == null ? report.group(2) : report.group(1);
-                        first = firstOfAgent.getOrDefault(agent, before == null ? id : before);
+                        String sender = report.group(1) == null ? report.group(2) : report.group(1);
+                        first = firstOfAgent.getOrDefault(sender, before == null ? id : before);
                         decided = true;
                     } else if (!line.contains("\"isMeta\":true")) {
                         // An entry with this mark is a text that Claude Code can add before the report.
@@ -336,13 +343,23 @@ public final class Finish {
                     if (decided && prompt.equals(current)) {
                         return first;
                     }
-                    int result = line.lastIndexOf("\"toolUseResult\":{\"isAsync\":true");
-                    if (result >= 0) {
-                        firstOfAgent.put(text(line.substring(result), "agentId"), first);
+                    String agent = startedAgent(line);
+                    if (agent != null) {
+                        firstOfAgent.put(agent, first);
                     }
                 }
             }
             return prompt.equals(current) ? first : null;
+        }
+
+        /** The agent that this entry starts or resumes in the background, or null. */
+        private static String startedAgent(String line) {
+            int at = line.lastIndexOf("\"toolUseResult\":{");
+            if (at < 0) {
+                return null;
+            }
+            String result = line.substring(at);
+            return text(result, result.contains("\"isAsync\":true") ? "agentId" : "resumedAgentId");
         }
 
         private static BufferedReader open(Path transcript) throws IOException {
