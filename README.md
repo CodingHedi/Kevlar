@@ -61,15 +61,47 @@ allows nothing else.
 
 1. **Claude asks** about what is not clear, such as who may cancel an order.
 2. **Claude writes a plan** of points that can be checked, such as "`POST /orders/{id}/cancel` answers
-   409 if the order is shipped".
+   409 if the order is shipped". It estimates the size of each part, and says how it builds the change.
 3. **Claude builds it** on a branch of its own. For each point, it writes a test, sees it fail, and
-   writes the code.
+   writes the code. It can [split a large change between agents](#a-large-change-is-split-between-agents).
 4. **A second agent reviews it.** This reviewer has not written the code and cannot edit files. It
    chooses the checklists that fit the change: bugs and security, the standard, games, documentation.
 5. **Claude opens the pull request** and waits for the result of CI for this exact commit.
 6. **You get a report** with the proof for each point. You review the pull request and merge it.
 
 For a change of a few lines, Claude skips the plan and the second agent.
+
+### A large change is split between agents
+
+Most changes are built by one session. Claude recommends splitting a change only if each part has its own
+files, can be tested alone, and needs about 1,500 lines or more. Good examples are a back end and a front
+end, or the rules and the drawing of a game.
+
+| The change | How Claude builds it |
+| --- | --- |
+| has two or three such parts | with one agent for each part, at the same time, if you agree |
+| has more than about 2,000 lines, but no such parts | in several pull requests. Claude proposes them, and you decide |
+| is anything else | in one session, point by point |
+
+In a trial, smaller parts saved almost no time. The same feature with a back end and a front end was built
+once by one session and twice by two agents, with 2,000 to 2,700 lines including tests. One session needed
+13 minutes. Two agents needed 12 to 13 minutes and 20 to 28% more quota, and the result was not better.
+Larger parts were not measured yet.
+
+Before the agents start, Claude writes down what the parts exchange, such as the paths and the fields of an
+API, and shows it to you. Each agent then works in a git worktree of its own. It writes the tests first and
+follows the rules of Kevlar. At the end, Claude merges the parts and tests them together, and the reviewer
+gets the whole change.
+
+Agents use more of your quota, so Claude asks before it starts them. If you always want them for such a
+change, write this into the `CLAUDE.md` of the project, or into `~/.claude/CLAUDE.md` for all projects:
+
+```markdown
+- If Kevlar recommends splitting a large change between builder agents, start them without asking.
+```
+
+You can also say "build this with one agent for the back end and one for the front end", or "build this
+without other agents".
 
 ## How Claude repeats its work until it is good
 
@@ -241,7 +273,7 @@ Start a new session after each change.
   such as `./mvnw test`, `make test` and `./run-tests.sh`. If you test in another way, Claude says so
   and finishes.
 - **A review can miss a bug.** It does not replace the review of a person or the tests.
-- **Kevlar uses some time and quota.** The descriptions of its skills and its agent use about 1,800
+- **Kevlar uses some time and quota.** The descriptions of its skills and its agents use about 1,900
   tokens in each session. In a Java project, the rules and facts add about 1,200. The hooks take half
   a second to a second at the end of each answer, at the end of each agent, and before each commit. A
   large change uses the most, because of its reviews.
@@ -264,11 +296,11 @@ Claude Code then reads the plugin directly from this folder, so a new session us
 | --- | --- |
 | `plugins/kevlar/standards/` | the rules, and the files that Claude copies into a project |
 | `plugins/kevlar/skills/` | one folder for each skill |
-| `plugins/kevlar/agents/` | the reviewer |
+| `plugins/kevlar/agents/` | the reviewer, and the builder of one part of a large change |
 | `plugins/kevlar/hooks/` | when Claude Code starts the scripts |
 | `plugins/kevlar/scripts/` | `Project.java` finds the facts, `Guard.java` checks commands, `Finish.java` looks for missing tests, `Scope.java` collects the code to review |
 | `tests/` | the tests of the scripts, and of the links between the pages |
-| `evals/` | sample projects with planted bugs, to compare Claude with and without Kevlar |
+| `evals/` | sample projects and requests, some with planted bugs, to check what Claude does with Kevlar and without it |
 
 The scripts need only the JDK and git. Run the tests with `java tests/Tests.java`.
 [CLAUDE.md](CLAUDE.md) has the rules and all checks of this repository.
