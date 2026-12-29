@@ -1,8 +1,8 @@
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,7 +20,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 
 /**
  * Sends Claude back to work if it changed Java code and no test ran afterwards, as a Stop hook. As a
@@ -33,12 +32,12 @@ import java.util.stream.Stream;
  * outside of a Maven or Gradle build do not count, and neither do files that are as they were before.
  *
  * <p>Each agent has a transcript of its own. The agent is responsible for the files that it changed. A
- * test that it ran also counts for the one who started it.
+ * test that it ran also counts for the session, and for the agent that started it.
  *
  * <p>A needless reminder is worse than a missing one, because it costs the user time in each turn.
- * So it stays silent if it is not sure: for files that git or a formatter writes, while an agent works
- * in the background, and if it cannot find or read a transcript, for example because its format
- * changed.
+ * So it stays silent if it is not sure: for files that git or a formatter writes, while an agent that
+ * could run the tests still works, and if it cannot find or read a transcript, for example because its
+ * format changed.
  *
  * <p>Claude is sent back twice at most in a turn, and the second time only if it changed code again.
  *
@@ -53,34 +52,39 @@ public final class Finish {
         try {
             String hook = new String(System.in.readAllBytes(), StandardCharsets.UTF_8);
             boolean isAgent = hook.contains("\"hook_event_name\":\"SubagentStop\"");
-            String transcript = text(hook, isAgent ? "agent_transcript_path" : "transcript_path");
+            String session = text(hook, "transcript_path");
+            String transcript = isAgent ? text(hook, "agent_transcript_path") : session;
             String prompt = text(hook, "prompt_id");
             String folder = text(hook, "cwd");
-            if (transcript == null || prompt == null || folder == null
+            if (session == null || transcript == null || prompt == null || folder == null
                     || !Files.isRegularFile(Path.of(transcript)) || !Files.isDirectory(Path.of(folder))) {
                 return;
             }
-            if (!isAgent && hook.contains("\"type\":\"subagent\"")) {
-                // An agent still works in the background. Its report continues this turn, and then this
-                // script runs again.
-                return;
-            }
-            Turn turn = isAgent ? Turn.readAgent(Path.of(transcript)) : Turn.read(Path.of(transcript), prompt);
+            Turn turn = isAgent ? Turn.readAll(Path.of(transcript)) : Turn.read(Path.of(transcript), prompt);
             boolean sentBack = hook.contains("\"stop_hook_active\":true");
             if (turn.reminders >= MAX_REMINDERS || (sentBack && turn.reminders == 0)
                     || !turn.isOpen(turn.lastPossibleChange())) {
                 return;
             }
-            if (!isAgent) {
-                turn.addTestsOfAgents(Path.of(transcript.replaceFirst("\\.jsonl$", "")).resolve("subagents"));
-            } else if (turn.agentEnded != null) {
-                turn.addTestsOfAgents(Path.of(transcript).getParent());
+            String id = isAgent ? text(hook, "agent_id") : null;
+            List<Agent> agents = Agent.readAll(isAgent ? Path.of(transcript).getParent()
+                    : Path.of(session.replaceFirst("\\.jsonl$", ""), "subagents"));
+            List<Agent> below = agents.stream().filter(agent -> agent.isBelow(id, agents)).toList();
+            if (below.stream().anyMatch(agent -> agent.isWorking(hook))) {
+                // It can still test the change. When it has ended, this script runs again.
+                return;
             }
-            Map<String, Instant> changes = changes(turn, Path.of(folder));
+            turn.addTests(below);
+            List<Turn> others = new ArrayList<>();
+            agents.stream().filter(agent -> !agent.id.equals(id)).forEach(agent -> others.add(agent.work));
+            if (isAgent) {
+                others.add(Turn.readAll(Path.of(session)));
+            }
+            Map<String, Instant> changes = changes(turn, Path.of(folder), others);
             if (!changes.isEmpty() && turn.isOpen(Collections.max(changes.values()))) {
                 sendBack(List.copyOf(changes.keySet()));
             }
-        } catch (IOException | UncheckedIOException | IllegalArgumentException | DateTimeException error) {
+        } catch (IOException | IllegalArgumentException | DateTimeException error) {
             // An exit code other than 0 would show an error to the user after each answer.
             System.err.println("finish: the end of the turn was not checked: " + error);
         }
@@ -101,12 +105,24 @@ public final class Finish {
 
     // The files
 
-    /** The Java files of a build that the turn changed, with the time of their last change. */
-    private static Map<String, Instant> changes(Turn turn, Path folder) throws IOException {
+    /**
+     * The Java files of a build that the turn changed, with the time of their last change.
+     *
+     * @param others the work of the session and of the agents that can have edited files meanwhile
+     */
+    private static Map<String, Instant> changes(Turn turn, Path folder, List<Turn> others) throws IOException {
         String top = git(folder, "rev-parse", "--show-toplevel");
         // The real path, because git and the tools can write the same folder in different ways.
         Path root = (top == null ? folder : Path.of(top.strip())).toRealPath();
         Set<String> candidates = top == null ? Set.of() : candidates(root, turn);
+        Map<Path, Instant> editsOfOthers = new HashMap<>();
+        for (Turn other : others) {
+            for (Map.Entry<Path, Instant> edit : other.edits.entrySet()) {
+                if (Files.isRegularFile(edit.getKey())) {
+                    editsOfOthers.merge(edit.getKey().toRealPath(), edit.getValue(), (a, b) -> a.isAfter(b) ? a : b);
+                }
+            }
+        }
         Map<String, Instant> changes = new TreeMap<>();
         for (Map.Entry<Path, Instant> edit : turn.edits.entrySet()) {
             Path file = edit.getKey();
@@ -122,7 +138,8 @@ public final class Finish {
             Path file = root.resolve(candidate);
             if (Files.isRegularFile(file) && isInBuild(file, root)) {
                 Instant time = Files.getLastModifiedTime(file).toInstant();
-                if (turn.commands.stream().anyMatch(command -> command.contains(time))) {
+                if (turn.commands.stream().anyMatch(command -> command.contains(time))
+                        && Turn.isBefore(editsOfOthers.get(file.toRealPath()), time)) {
                     changes.merge(candidate, time, (a, b) -> a.isAfter(b) ? a : b);
                 }
             }
@@ -186,6 +203,42 @@ public final class Finish {
         }
     }
 
+    /**
+     * An agent of the session.
+     *
+     * @param parent the agent that started it, or null for the session
+     * @param call the tool call that started it, or null if it is not known
+     * @param work all of its work
+     */
+    private record Agent(String id, String parent, String call, Turn work) {
+
+        /** Reads all agents of a session. Beside the transcript of each one, a file says who started it. */
+        static List<Agent> readAll(Path folder) throws IOException {
+            // The result is null if there is no such folder.
+            File[] files = folder.toFile().listFiles((any, name) -> name.matches("agent-.+\\.jsonl"));
+            List<Agent> agents = new ArrayList<>();
+            for (File file : files == null ? new File[0] : files) {
+                String name = file.getName().replaceFirst("\\.jsonl$", "");
+                Path about = folder.resolve(name + ".meta.json");
+                String origin = Files.isRegularFile(about) ? Files.readString(about) : "";
+                agents.add(new Agent(name.substring("agent-".length()), text(origin, "parentAgentId"),
+                        text(origin, "toolUseId"), Turn.readAll(file.toPath())));
+            }
+            return agents;
+        }
+
+        /** Whether this agent started it, directly or through others. All are below the session, null. */
+        boolean isBelow(String ancestor, List<Agent> agents) {
+            return ancestor == null || parent != null && (parent.equals(ancestor) || agents.stream()
+                    .anyMatch(agent -> agent.id.equals(parent) && agent.isBelow(ancestor, agents)));
+        }
+
+        /** Whether the hook names it among the tasks that run in the background. */
+        boolean isWorking(String hook) {
+            return hook.contains("{\"id\":\"" + id + "\",\"type\":\"subagent\"");
+        }
+    }
+
     /** What a transcript says about the current turn, or about all of the work of an agent. */
     private static final class Turn {
         private static final Pattern TOOL_USE =
@@ -194,15 +247,20 @@ public final class Finish {
         /** What Claude Code writes into the transcript when a hook sends Claude back. */
         private static final String REMINDER = "Stop hook feedback";
 
-        /** How the report of a background agent or command starts, which Claude gets as a prompt. */
-        private static final Pattern REPORT = Pattern.compile("\"(?:content|text)\":\"<task-notification>");
+        /**
+         * The report of a background agent or command, which Claude gets as a prompt, with the ID of the
+         * agent. An agent sends it as a message if the session has a terminal.
+         */
+        private static final Pattern REPORT = Pattern.compile("\"content\":\"<task-notification>\\\\n<task-id>(\\w+)"
+                + "|\"origin\":\\{\"kind\":\"peer\",\"from\":\"[^\"]*\",\"senderTaskId\":\"(\\w+)");
 
         private final Map<Path, Instant> edits = new HashMap<>();
         private final List<Span> commands = new ArrayList<>();
         private final Map<String, Call> running = new HashMap<>();
+        /** The calls that started an agent, with the time of their end. */
+        private final Map<String, Instant> agents = new HashMap<>();
         private Instant start;
         private Instant tested;
-        private Instant agentEnded;
         private int reminders;
         private Instant reminded;
 
@@ -222,8 +280,8 @@ public final class Finish {
             return first == null ? new Turn() : readFrom(transcript, first);
         }
 
-        /** Reads all of the transcript of an agent. Its first prompt is the task that it got. */
-        static Turn readAgent(Path transcript) throws IOException {
+        /** Reads all turns of a transcript as one. */
+        static Turn readAll(Path transcript) throws IOException {
             return readFrom(transcript, null);
         }
 
@@ -245,13 +303,15 @@ public final class Finish {
 
         /**
          * The prompt that started the work on this one, or null if the transcript does not have it. The
-         * report of a background agent has a prompt of its own, but it continues the turn before it.
+         * report of a background agent has a prompt of its own, but it continues the turn that started
+         * the agent.
          */
         private static String firstPrompt(Path transcript, String prompt) throws IOException {
             String first = null;
             String before = null;
             String current = null;
             boolean decided = false;
+            Map<String, String> firstOfAgent = new HashMap<>();
             try (BufferedReader lines = open(transcript)) {
                 for (String line = next(lines); line != null; line = next(lines)) {
                     String id = line.contains("\"type\":\"user\"") ? text(line, "promptId") : null;
@@ -264,8 +324,10 @@ public final class Finish {
                         current = id;
                         decided = false;
                     }
-                    if (!decided && REPORT.matcher(line).find()) {
-                        first = before == null ? id : before;
+                    Matcher report = REPORT.matcher(line);
+                    if (!decided && report.find()) {
+                        String agent = report.group(1) == null ? report.group(2) : report.group(1);
+                        first = firstOfAgent.getOrDefault(agent, before == null ? id : before);
                         decided = true;
                     } else if (!line.contains("\"isMeta\":true")) {
                         // An entry with this mark is a text that Claude Code can add before the report.
@@ -273,6 +335,10 @@ public final class Finish {
                     }
                     if (decided && prompt.equals(current)) {
                         return first;
+                    }
+                    int result = line.lastIndexOf("\"toolUseResult\":{\"isAsync\":true");
+                    if (result >= 0) {
+                        firstOfAgent.put(text(line.substring(result), "agentId"), first);
                     }
                 }
             }
@@ -295,21 +361,14 @@ public final class Finish {
             return line;
         }
 
-        /** Adds the last test in the transcripts of this folder, which has all agents of a session. */
-        private void addTestsOfAgents(Path folder) throws IOException {
-            List<Path> transcripts = List.of();
-            if (Files.isDirectory(folder)) {
-                try (Stream<Path> files = Files.list(folder)) {
-                    transcripts = files.filter(file -> file.toString().endsWith(".jsonl")).toList();
-                }
+        /** Adds the tests of these agents. An agent that is not among them can have run the tests too. */
+        void addTests(List<Agent> known) {
+            Map<String, Instant> unknown = new HashMap<>(agents);
+            for (Agent agent : known) {
+                addTest(agent.work.tested);
+                unknown.remove(agent.call);
             }
-            if (transcripts.isEmpty()) {
-                // The agent can have run the tests.
-                addTest(agentEnded);
-            }
-            for (Path transcript : transcripts) {
-                addTest(readAgent(transcript).tested);
-            }
+            unknown.values().forEach(this::addTest);
         }
 
         private void addTest(Instant time) {
@@ -331,7 +390,7 @@ public final class Finish {
             String result = running.isEmpty() ? null : text(line, "tool_use_id");
             Call ended = result == null ? null : running.remove(result);
             if (ended != null) {
-                end(ended, time(line), line.contains("\"is_error\":true"));
+                end(result, ended, time(line), line.contains("\"is_error\":true"));
             }
             if (line.contains(REMINDER) && line.contains("Kevlar: ") && line.contains("\"isMeta\":true")) {
                 reminders++;
@@ -356,7 +415,7 @@ public final class Finish {
                     }
                     return shell.changesJava() ? new Call(Kind.COMMAND, null, from) : null;
                 }
-                case "Agent", "Task" -> {
+                case "Agent", "Task", "Workflow" -> {
                     return new Call(Kind.AGENT, null, from);
                 }
                 default -> {
@@ -368,7 +427,7 @@ public final class Finish {
             }
         }
 
-        private void end(Call call, Instant time, boolean failed) {
+        private void end(String id, Call call, Instant time, boolean failed) {
             switch (call.kind) {
                 case EDIT -> {
                     if (!failed) {
@@ -379,7 +438,11 @@ public final class Finish {
                 // The end counts, because the build can format the files before it tests them. A test
                 // that failed or that the user refused also counts, because Claude reports that.
                 case TEST -> tested = time;
-                case AGENT -> agentEnded = time;
+                case AGENT -> {
+                    if (!failed) {
+                        agents.put(id, time);
+                    }
+                }
             }
         }
 

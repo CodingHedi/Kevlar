@@ -75,7 +75,7 @@ For a change of a few lines, Claude skips the plan and the second agent.
 
 | Repetition | When it stops |
 | --- | --- |
-| **Test.** If Claude finishes and no test ran after its last change of Java code, a hook sends it back to run the tests and to fix what fails. The same applies to each agent that Claude starts. | after the tests ran, or after two times |
+| **Test.** If Claude finishes and no test ran after its last change of Java code, a hook sends it back to run the tests and to fix what fails. The same applies to each agent that Claude starts. While an agent works in the background, the hook waits for its report. | after the tests ran, or after two times |
 | **Review.** Claude fixes the findings of the reviewer, and the reviewer checks the fixes. | after a review without a valid finding, or after three |
 | **Search for a cause.** If a fix did not help, Claude states another cause and tests it. | after two failed fixes. Then it questions its assumptions, or asks you. |
 | **Learn.** If you correct Claude, or if a review finds the same mistake again, Claude suggests one line for the `CLAUDE.md` of the project. | when you say yes or no. Claude adds the line only if you agree. |
@@ -236,9 +236,10 @@ Start a new session after each change.
   command can escape it. It finds only known formats of secrets. Keep the protection of the default
   branch on your git server.
 - **The check for missing tests does not see everything.** It covers projects with Maven or Gradle, and
-  stays silent for deleted files. It does not check whether the tests cover the change. It recognizes
-  commands such as `./mvnw test`, `make test` and `./run-tests.sh`. If you test in another way, Claude
-  says so and finishes.
+  stays silent for deleted files. It counts a workflow as a test, because it does not see what the
+  agents of a workflow do. It does not check whether the tests cover the change. It recognizes commands
+  such as `./mvnw test`, `make test` and `./run-tests.sh`. If you test in another way, Claude says so
+  and finishes.
 - **A review can miss a bug.** It does not replace the review of a person or the tests.
 - **Kevlar uses some time and quota.** The descriptions of its skills and its agent use about 1,800
   tokens in each session. In a Java project, the rules and facts add about 1,200. The hooks take half
