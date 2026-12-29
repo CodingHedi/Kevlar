@@ -73,15 +73,19 @@ For a change of a few lines, Claude skips the plan and the second agent.
 
 ### A large change is split between agents
 
-Most changes are built by one session. Claude splits a change only if each part has its own files, can be
-tested alone, and is large enough. Good examples are a back end and a front end, or the rules and the
-drawing of a game.
+Most changes are built by one session. Claude recommends to split a change only if each part has its own
+files, can be tested alone, and needs about 1,500 lines or more. Good examples are a back end and a front
+end, or the rules and the drawing of a game.
 
 | The change | How Claude builds it |
 | --- | --- |
-| has fewer than two such parts | in one session, point by point |
 | has two or three such parts | with one agent for each part, at the same time, if you agree |
-| is too large for one review | in several pull requests. Claude proposes them, and you decide |
+| has more than about 2,000 lines, but no such parts | in several pull requests. Claude proposes them, and you decide |
+| is anything else | in one session, point by point |
+
+Smaller parts do not save time. In a trial, the same feature with a back end and a front end was built in
+different ways, about 2,000 to 2,700 lines with tests. One session needed 13 minutes. Two agents needed 12 to
+13 minutes and 20 to 28% more quota, and the result was not better. Larger parts were not measured yet.
 
 Before the agents start, Claude writes down what the parts exchange, such as the paths and the fields of an
 API, and shows it to you. Each agent then works in a git worktree of its own. It writes the tests first and
@@ -268,7 +272,7 @@ Start a new session after each change.
   such as `./mvnw test`, `make test` and `./run-tests.sh`. If you test in another way, Claude says so
   and finishes.
 - **A review can miss a bug.** It does not replace the review of a person or the tests.
-- **Kevlar uses some time and quota.** The descriptions of its skills and its agent use about 1,800
+- **Kevlar uses some time and quota.** The descriptions of its skills and its agents use about 1,900
   tokens in each session. In a Java project, the rules and facts add about 1,200. The hooks take half
   a second to a second at the end of each answer, at the end of each agent, and before each commit. A
   large change uses the most, because of its reviews.
@@ -295,7 +299,7 @@ Claude Code then reads the plugin directly from this folder, so a new session us
 | `plugins/kevlar/hooks/` | when Claude Code starts the scripts |
 | `plugins/kevlar/scripts/` | `Project.java` finds the facts, `Guard.java` checks commands, `Finish.java` looks for missing tests, `Scope.java` collects the code to review |
 | `tests/` | the tests of the scripts, and of the links between the pages |
-| `evals/` | sample projects with planted bugs, to compare Claude with and without Kevlar |
+| `evals/` | sample projects and requests, some with planted bugs, to check what Claude does with Kevlar and without it |
 
 The scripts need only the JDK and git. Run the tests with `java tests/Tests.java`.
 [CLAUDE.md](CLAUDE.md) has the rules and all checks of this repository.

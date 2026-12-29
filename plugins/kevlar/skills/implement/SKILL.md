@@ -32,25 +32,26 @@ Use the plan and the code that you have read. Look for the parts of the change, 
 1. **Own files:** can it be built without changing a file of another part? Shared files do not count if you can change them before the parts start.
 2. **Clear contract:** can you write down now what it exchanges with the other parts, such as an API or an interface?
 3. **Own tests:** can it be tested without the other parts?
-4. **Enough work:** does it need about 300 changed lines or more, with its tests? Each agent first reads the rules and the code again, so a small part costs more than it saves.
+4. **Enough work:** do you estimate about 1,500 changed lines or more, with its tests? Each agent first reads the rules and the code again. In trials with a back end and a front end of about 1,000 lines each, two agents were not faster than one session, and used about a quarter more quota. Larger parts were not measured, so do not tell the user that agents will be faster.
 
 Use the first row that applies:
 
 | Result | Who builds it |
 | --- | --- |
-| The change needs more than about 2,000 lines | propose several pull requests and their order, and ask before you start. Then judge each one |
 | Two or three parts, and the answer is yes to all four questions for each of them | one agent for each part, as [split.md](split.md) describes, if the user agrees |
+| More than about 2,000 lines | you, in several pull requests. Propose them and their order, and ask before you start |
 | Everything else | you, point by point |
 
 - The controller, the service and the repository of one feature are one part, and so are the steps of a refactoring. They change together.
-- If the user asks for agents, or for none, do that. If the parts would change the same files, say so first.
+- If the user asks for agents, use them also for smaller parts, and say what to expect. If the parts would change the same files, say so first. If the user wants no agents, use none.
 
 Before you create the branch, show the user the plan and the result:
 
 ```
-Size: about 900 lines. Back end 500, front end 400.
+Size: about 3,900 lines. Back end 2,100, front end 1,800.
 Both have their own files, a clear contract (the API) and their own tests.
-I recommend two agents that build them at the same time.
+I recommend two agents that build them at the same time. The other way is
+two pull requests, one after the other.
 ```
 
 Agents use more of the user's quota, so the user decides about them:

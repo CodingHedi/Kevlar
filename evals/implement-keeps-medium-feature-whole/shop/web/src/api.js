@@ -11,7 +11,9 @@ export class ShopApi {
   }
 
   async get(path) {
-    const response = await this.fetch(this.baseUrl + path, { headers: this.headers() });
+    // A browser rejects a fetch that is called as a method of another object.
+    const { fetch } = this;
+    const response = await fetch(this.baseUrl + path, { headers: this.headers() });
     if (!response.ok) {
       throw new ApiError(response.status);
     }

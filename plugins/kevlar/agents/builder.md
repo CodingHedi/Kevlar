@@ -30,7 +30,9 @@ Work only in this folder. Files that git ignores are missing here, such as `node
 
 ## 3. Build your points
 
-For each point, write a test and see it fail for the reason that you expect. Then write the smallest code that makes it pass, run the tests of your part, and commit.
+Take one point, or a few points that change the same code, such as the rules of one endpoint. Write their tests, run them, and see each one fail for the reason that you expect. Then write the smallest code that makes them pass, run them again, and commit.
+
+The other agents wait for the slowest one, and each start of a build takes time. So run only the test class that you work on, and run every check once at the end.
 
 - **Change only the files of your part.** If you need a change in another file, stop and say so in your report. Another agent may be changing it.
 - **Do not change the contract.** If it is wrong or incomplete, finish the points that do not depend on it. Then say in your report what must change, and why.

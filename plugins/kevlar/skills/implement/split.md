@@ -44,7 +44,7 @@ Each builder tested its part with a replacement for the others. So nothing has t
 
 1. Run every check of the project.
 2. Write a test that uses both sides, if the project has a place for it. For a back end and a front end, the test of the controller compares its real response with the sample that the front end uses.
-3. Start the program, and try each point of the plan from the outside, as the end of step 5 of the skill describes.
+3. Start the program, and try each point of the plan from the outside, as the end of step 5 of the skill describes. Load a web page in a headless browser, with the real back end. The tests of the builders replace the calls between the parts, so they do not notice if the real call fails.
 4. Look for code that two builders wrote twice, and for two names of the same thing.
 
 Then remove the worktrees and the branches of your builders. `git worktree list` shows the paths:
