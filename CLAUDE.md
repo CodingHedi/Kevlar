@@ -17,8 +17,8 @@ Before anything else, read @plugins/kevlar/standards/develop.md and follow it.
 - Skills and agents refer to the files of the plugin with `${CLAUDE_PLUGIN_ROOT}`.
 - The description of each skill is a part of every session. Keep it short, and say when to use the
   skill, because Claude chooses the skill from it.
-- `scripts/Finish.java` reads the session's transcript, whose format can change with a new version of
-  Claude Code. If it cannot read it, it must do nothing.
+- `scripts/Finish.java` reads the transcripts of the session and of its agents, whose format can change
+  with a new version of Claude Code. If it cannot read them, it must do nothing.
 - Increase `version` in `plugin.json` when you change the plugin. Otherwise, the people who
   installed it from a git host do not get the change.
 
