@@ -692,11 +692,99 @@ public final class Tests {
             contains(new Turn(maven()).edits(1, "core/src/main/java/A.java")
                     .runs(2, 3, "./gradlew spotlessApply").stop().out, "block");
         });
-        test("finish: the changes of an agent do not count, because its tests are not visible", () -> {
-            Turn agent = new Turn(maven()).uses(1, 9, "Agent", "{\"prompt\":\"build it\"}");
-            equal("", agent.changes(4, "core/src/main/java/A.java").stop().out);
-            Turn tested = new Turn(maven()).edits(1, "core/src/main/java/A.java");
-            equal("", tested.uses(2, 3, "Agent", "{\"prompt\":\"run the tests\"}").stop().out);
+        test("finish: an agent that ran no test after the change does not count as a test", () -> {
+            Turn turn = new Turn(maven()).edits(3, "core/src/main/java/A.java").uses(4, 6, "Agent", "{}");
+            turn.agent(1).runs(1, 2, "./mvnw test");
+            turn.agent(4).uses(5, 5, "Read", "{\"file_path\":\"A.java\"}");
+            contains(turn.stop().out, "block", "A.java");
+        });
+        test("finish: a test that an agent ran counts", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").uses(2, 5, "Agent", "{}");
+            turn.agent(2).runs(3, 4, "./mvnw test");
+            equal("", turn.stop().out);
+        });
+        test("finish: a test counts if an agent from an earlier turn ran it", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").uses(2, 2, "SendMessage", "{}");
+            turn.agent(-5).runs(3, 4, "./mvnw test");
+            equal("", turn.stop().out);
+        });
+        test("finish: an agent counts as a test if its transcript is missing", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            equal("", turn.uses(2, 3, "Agent", "{\"prompt\":\"run the tests\"}").stop().out);
+        });
+        test("finish: an agent that changed code without a test is sent back itself", () -> {
+            Turn turn = new Turn(maven()).uses(1, 9, "Agent", "{}");
+            Turn agent = turn.agent(1).edits(2, "core/src/main/java/A.java");
+            contains(turn.stop(agent).out, "block", "core/src/main/java/A.java");
+            equal("", turn.stop().out);
+            agent.runs(3, 4, "./mvnw test");
+            equal("", turn.stop(agent).out);
+        });
+        test("finish: an agent is not sent back for the changes of others", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").uses(2, 9, "Agent", "{}");
+            Turn reader = turn.agent(2).uses(3, 3, "Read", "{\"file_path\":\"A.java\"}");
+            turn.agent(2).edits(3, "web/src/main/java/C.java");
+            equal("", turn.stop(reader).out);
+        });
+        test("finish: an agent needs its own test, or one of an agent that it started", () -> {
+            Turn turn = new Turn(maven()).uses(1, 9, "Agent", "{}");
+            Turn agent = turn.agent(1).edits(2, "core/src/main/java/A.java");
+            turn.agent(1).runs(3, 4, "./mvnw -pl web test");
+            contains(turn.stop(agent).out, "block");
+            agent.uses(3, 5, "Agent", "{}");
+            equal("", turn.stop(agent).out);
+        });
+        test("finish: an agent is sent back twice at most, and only after a change", () -> {
+            Turn turn = new Turn(maven());
+            Turn agent = turn.agent(1).edits(2, "core/src/main/java/A.java").reminder(3);
+            equal("", turn.stop(agent).out);
+            contains(turn.stop(agent.edits(4, "core/src/main/java/A.java")).out, "block");
+            equal("", turn.stop(agent.reminder(5).edits(6, "core/src/main/java/A.java")).out);
+        });
+        test("finish: an agent that works in a worktree of its own", () -> {
+            Repo repo = maven();
+            Turn turn = new Turn(repo);
+            Path folder = repo.folder.resolve(".claude/worktrees/one");
+            repo.git("worktree", "add", "-q", folder.toString());
+            Turn agent = turn.agent(1).edits(2, ".claude/worktrees/one/core/src/main/java/A.java");
+            Result result = script("Finish", folder, turn.input(".claude/worktrees/one", agent));
+            contains(result.out, "block", " core/src/main/java/A.java");
+        });
+        test("finish: an agent without a transcript is not checked", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java");
+            String input = turn.input("").replace("\"Stop\"", "\"SubagentStop\"");
+            equal("", script("Finish", turn.repo.folder, input).out);
+        });
+        test("finish: Claude is not sent back while an agent works in the background", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").uses(2, 2, "Agent", "{}");
+            Turn agent = turn.agent(2).edits(3, "web/src/main/java/C.java");
+            turn.running = "subagent";
+            equal("", turn.stop().out);
+            contains(turn.stop(agent).out, "block", "C.java");
+            turn.running = "shell";
+            contains(turn.stop().out, "block", "A.java");
+        });
+        test("finish: the report of a background agent belongs to the turn that started it", () -> {
+            Turn turn = new Turn(maven()).edits(-3, "web/src/main/java/C.java");
+            turn.edits(1, "core/src/main/java/A.java").uses(2, 2, "Agent", "{}");
+            Turn agent = turn.agent(2).uses(3, 3, "Read", "{\"file_path\":\"A.java\"}");
+            String out = turn.report(5).report(6).stop().out;
+            contains(out, "block", "A.java");
+            lacks(out, "C.java");
+            agent.runs(4, 5, "./mvnw test");
+            equal("", turn.stop().out);
+        });
+        test("finish: a new prompt starts a new turn, also after the report of an agent", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").uses(2, 2, "Agent", "{}");
+            turn.agent(2);
+            equal("", turn.report(3).prompt(4, "Thanks").uses(5, 5, "Read", "{}").stop().out);
+            contains(turn.edits(6, "core/src/main/java/A.java").stop().out, "block");
+        });
+        test("finish: a report that arrives together with a prompt does not join two turns", () -> {
+            Turn turn = new Turn(maven()).edits(1, "core/src/main/java/A.java").uses(2, 2, "Agent", "{}");
+            turn.agent(2);
+            turn.prompt(4, "What is left?").line(4, "user", "\"content\":\"" + Turn.REPORT + "\"", "");
+            equal("", turn.stop().out);
         });
         test("finish: a file that the user saves meanwhile does not count", () -> {
             Turn turn = new Turn(maven()).runs(1, 1, "git log").runs(2, 9, "gh run watch 12 --exit-status");
@@ -803,7 +891,12 @@ public final class Tests {
     private final class Turn {
         private final Instant start = Instant.now().minus(Duration.ofHours(1)).truncatedTo(ChronoUnit.MILLIS);
         private final TreeMap<Integer, StringBuilder> lines = new TreeMap<>();
+        private static final String REPORT = "<task-notification>\\n<task-id>a1</task-id>";
+
         private final Repo repo;
+        private final List<Turn> agents = new ArrayList<>();
+        private String prompt = "now";
+        private String running;
         private int calls;
 
         Turn(Repo repo) {
@@ -811,6 +904,32 @@ public final class Tests {
             makeOld();
             line(-10, "user", "\"content\":\"the prompt before\"", "");
             line(0, "user", "\"content\":\"Change it, then run ./mvnw test\"", "");
+        }
+
+        private Turn(Turn main, int minute) {
+            repo = main.repo;
+            line(minute, "user", "\"content\":\"Do a part of it\"", "");
+        }
+
+        /** The transcript of an agent that started at this minute. */
+        Turn agent(int minute) {
+            Turn agent = new Turn(this, minute);
+            agents.add(agent);
+            return agent;
+        }
+
+        Turn prompt(int minute, String text) {
+            prompt = "prompt " + minute;
+            line(minute, "user", "\"content\":" + json(text), "");
+            return this;
+        }
+
+        /** A background agent ends, and Claude Code gives its report to Claude as a new prompt. */
+        Turn report(int minute) {
+            prompt = "report " + minute;
+            line(minute, "user", "\"content\":\"<system-reminder>\\nx\\n</system-reminder>\"", ",\"isMeta\":true");
+            line(minute, "user", "\"content\":\"" + REPORT + "\"", "");
+            return this;
         }
 
         /** The files of the sample are new, but the session must see them as older than itself. */
@@ -829,9 +948,9 @@ public final class Tests {
         }
 
         private void line(int minute, String type, String message, String more) {
-            String prompt = minute < 0 ? "old" : "now";
             lines.computeIfAbsent(minute, any -> new StringBuilder())
-                    .append("{\"parentUuid\":null,\"promptId\":" + json(prompt) + ",\"type\":" + json(type)
+                    .append("{\"parentUuid\":null,\"promptId\":" + json(minute < 0 ? "old" : prompt)
+                            + ",\"type\":" + json(type)
                             + ",\"message\":{" + message + "}" + more + ",\"timestamp\":"
                             + json(start.plus(Duration.ofMinutes(minute)).toString()) + "}\n");
         }
@@ -885,19 +1004,41 @@ public final class Tests {
         }
 
         String input(String folder) {
+            return input(folder, null);
+        }
+
+        /** The input of the hook at the end of this agent, or at the end of the turn if it is null. */
+        String input(String folder, Turn ending) {
             try {
                 Path transcript = Files.createTempFile(work, "session", ".jsonl");
                 Files.writeString(transcript, String.join("", lines.values()));
+                String event = ",\"hook_event_name\":\"Stop\"";
+                for (Turn agent : agents) {
+                    Path session = work.resolve(transcript.getFileName().toString().replace(".jsonl", ""));
+                    Path file = Files.createDirectories(session.resolve("subagents"))
+                            .resolve("agent-a" + agents.indexOf(agent) + ".jsonl");
+                    Files.writeString(file, String.join("", agent.lines.values()));
+                    if (agent == ending) {
+                        event = ",\"hook_event_name\":\"SubagentStop\",\"agent_transcript_path\":"
+                                + json(file.toString());
+                    }
+                }
+                String tasks = running == null ? ""
+                        : "{\"id\":\"a1\",\"type\":" + json(running) + ",\"status\":\"running\"}";
                 return "{\"transcript_path\":" + json(transcript.toString()) + ",\"cwd\":"
-                        + json(repo.folder.resolve(folder).toString())
-                        + ",\"prompt_id\":\"now\",\"hook_event_name\":\"Stop\"}";
+                        + json(repo.folder.resolve(folder).toString()) + ",\"prompt_id\":" + json(prompt)
+                        + event + ",\"background_tasks\":[" + tasks + "]}";
             } catch (IOException error) {
                 throw new UncheckedIOException(error);
             }
         }
 
         Result stop() {
-            Result result = script("Finish", repo.folder, input(""));
+            return stop(null);
+        }
+
+        Result stop(Turn agent) {
+            Result result = script("Finish", repo.folder, input("", agent));
             equal("0 ", result.exit + " " + result.err);
             return result;
         }
