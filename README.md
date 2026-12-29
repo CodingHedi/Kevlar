@@ -80,7 +80,7 @@ drawing of a game.
 | The change | How Claude builds it |
 | --- | --- |
 | has fewer than two such parts | in one session, point by point |
-| has two or three such parts | with one agent for each part, at the same time |
+| has two or three such parts | with one agent for each part, at the same time, if you agree |
 | is too large for one review | in several pull requests. Claude proposes them, and you decide |
 
 Before the agents start, Claude writes down what the parts exchange, such as the paths and the fields of an
@@ -88,8 +88,15 @@ API, and shows it to you. Each agent then works in a git worktree of its own. It
 follows the rules of Kevlar. At the end, Claude merges the parts and tests them together, and the reviewer
 gets the whole change.
 
-You can also decide yourself. Say "build this with one agent for the back end and one for the front end", or
-"build this without other agents".
+Agents use more of your quota, so Claude asks before it starts them. If you always want them for such a
+change, write this into the `CLAUDE.md` of the project, or into `~/.claude/CLAUDE.md` for all projects:
+
+```markdown
+- If Kevlar recommends to split a large change between builder agents, start them without asking.
+```
+
+You can also say "build this with one agent for the back end and one for the front end", or "build this
+without other agents".
 
 ## How Claude repeats its work until it is good
 

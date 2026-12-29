@@ -39,20 +39,25 @@ Use the first row that applies:
 | Result | Who builds it |
 | --- | --- |
 | The change needs more than about 2,000 lines | propose several pull requests and their order, and ask before you start. Then judge each one |
-| Two or three parts, and the answer is yes to all four questions for each of them | one agent for each part, as [split.md](split.md) describes |
+| Two or three parts, and the answer is yes to all four questions for each of them | one agent for each part, as [split.md](split.md) describes, if the user agrees |
 | Everything else | you, point by point |
 
-- The table decides, not your preference. The agents are a part of this workflow, like the reviewer in step 6, so the user does not need to ask for them.
 - The controller, the service and the repository of one feature are one part, and so are the steps of a refactoring. They change together.
 - If the user asks for agents, or for none, do that. If the parts would change the same files, say so first.
 
-Before you create the branch, show the user the plan and the decision:
+Before you create the branch, show the user the plan and the result:
 
 ```
 Size: about 900 lines. Back end 500, front end 400.
 Both have their own files, a clear contract (the API) and their own tests.
-Two agents build them at the same time.
+I recommend two agents that build them at the same time.
 ```
+
+Agents use more of the user's quota, so the user decides about them:
+
+- If the user already agreed to agents, in this conversation or in a `CLAUDE.md`, start without a question.
+- Otherwise, ask once whether you may start them, and wait. If the answer is no, build the parts yourself.
+- If the result is that you build the change yourself, start without a question.
 
 If you find out later that the estimate was wrong, say so and decide again.
 
