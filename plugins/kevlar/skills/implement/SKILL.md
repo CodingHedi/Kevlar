@@ -25,29 +25,36 @@ Then read the code that the change touches, its tests, and one similar feature. 
    - the request can be understood in two ways that lead to different work;
    - it needs a decision that is expensive to reverse: a new dependency, a change of a public API, a migration that loses data, a new module, or a change of the access rights. Give your recommendation.
 
-## 3. Judge the size
+## 3. Judge the size, and decide who builds it
 
-Use the plan and the code that you have read. Count the points, and estimate the changed lines with their tests. Then look for parts that could be built at the same time.
+Use the plan and the code that you have read. Look for the parts of the change, such as a back end and a front end, the rules and the drawing of a game, or two modules with different tasks. Then answer four questions for each part:
 
-A part can be built by an agent of its own only if all of this is true:
+1. **Own files:** can it be built without changing a file of another part? Shared files do not count if you can change them before the parts start.
+2. **Clear contract:** can you write down now what it exchanges with the other parts, such as an API or an interface?
+3. **Own tests:** can it be tested without the other parts?
+4. **Enough work:** does it need about 300 changed lines or more, with its tests? Each agent first reads the rules and the code again, so a small part costs more than it saves.
 
-- **It has its own files.** No other part changes them. A few shared files are fine if you can change them before the parts start.
-- **It needs little from the other parts.** You can write down now what they exchange, such as an API or an interface.
-- **It can be tested alone.**
-- **It is large enough**: about 300 changed lines or more. Each agent first reads the rules and the code again, so a small part costs more than it saves.
+Use the first row that applies:
 
-| Size | Build it |
+| Result | Who builds it |
 | --- | --- |
-| Fewer than two such parts, which is the usual case | yourself, point by point |
-| Two or three such parts | with one agent for each part, as [split.md](split.md) describes |
-| More than about 1,500 changed lines, or several features that are useful alone | in several pull requests. Propose the order, and ask before you start |
+| The change needs more than about 2,000 lines | propose several pull requests and their order, and ask before you start. Then judge each one |
+| Two or three parts, and the answer is yes to all four questions for each of them | one agent for each part, as [split.md](split.md) describes |
+| Everything else | you, point by point |
 
-- Good parts are a back end and a front end, the rules and the drawing of a game, or two modules with different tasks.
-- Bad parts are the controller, the service and the repository of one feature, the steps of a refactoring, or the code and its tests. They change together.
-- If you are not sure, build it yourself.
+- The table decides, not your preference. The agents are a part of this workflow, like the reviewer in step 6, so the user does not need to ask for them.
+- The controller, the service and the repository of one feature are one part, and so are the steps of a refactoring. They change together.
 - If the user asks for agents, or for none, do that. If the parts would change the same files, say so first.
 
-Write the result below the plan: the parts, their points and estimated lines, how you build the change, and the reason in one sentence. If the estimate turns out to be wrong while you build, say so and choose again.
+Before you create the branch, show the user the plan and the decision:
+
+```
+Size: about 900 lines. Back end 500, front end 400.
+Both have their own files, a clear contract (the API) and their own tests.
+Two agents build them at the same time.
+```
+
+If you find out later that the estimate was wrong, say so and decide again.
 
 ## 4. Create the branch
 

@@ -61,15 +61,35 @@ allows nothing else.
 
 1. **Claude asks** about what is not clear, such as who may cancel an order.
 2. **Claude writes a plan** of points that can be checked, such as "`POST /orders/{id}/cancel` answers
-   409 if the order is shipped".
+   409 if the order is shipped". It estimates the size of each part, and says how it builds the change.
 3. **Claude builds it** on a branch of its own. For each point, it writes a test, sees it fail, and
-   writes the code.
+   writes the code. It can [split a large change between agents](#a-large-change-is-split-between-agents).
 4. **A second agent reviews it.** This reviewer has not written the code and cannot edit files. It
    chooses the checklists that fit the change: bugs and security, the standard, games, documentation.
 5. **Claude opens the pull request** and waits for the result of CI for this exact commit.
 6. **You get a report** with the proof for each point. You review the pull request and merge it.
 
 For a change of a few lines, Claude skips the plan and the second agent.
+
+### A large change is split between agents
+
+Most changes are built by one session. Claude splits a change only if each part has its own files, can be
+tested alone, and is large enough. Good examples are a back end and a front end, or the rules and the
+drawing of a game.
+
+| The change | How Claude builds it |
+| --- | --- |
+| has fewer than two such parts | in one session, point by point |
+| has two or three such parts | with one agent for each part, at the same time |
+| is too large for one review | in several pull requests. Claude proposes them, and you decide |
+
+Before the agents start, Claude writes down what the parts exchange, such as the paths and the fields of an
+API, and shows it to you. Each agent then works in a git worktree of its own. It writes the tests first and
+follows the rules of Kevlar. At the end, Claude merges the parts and tests them together, and the reviewer
+gets the whole change.
+
+You can also decide yourself. Say "build this with one agent for the back end and one for the front end", or
+"build this without other agents".
 
 ## How Claude repeats its work until it is good
 
@@ -264,7 +284,7 @@ Claude Code then reads the plugin directly from this folder, so a new session us
 | --- | --- |
 | `plugins/kevlar/standards/` | the rules, and the files that Claude copies into a project |
 | `plugins/kevlar/skills/` | one folder for each skill |
-| `plugins/kevlar/agents/` | the reviewer |
+| `plugins/kevlar/agents/` | the reviewer, and the builder of one part of a large change |
 | `plugins/kevlar/hooks/` | when Claude Code starts the scripts |
 | `plugins/kevlar/scripts/` | `Project.java` finds the facts, `Guard.java` checks commands, `Finish.java` looks for missing tests, `Scope.java` collects the code to review |
 | `tests/` | the tests of the scripts, and of the links between the pages |
