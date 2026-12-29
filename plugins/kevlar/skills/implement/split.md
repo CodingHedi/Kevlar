@@ -35,17 +35,18 @@ For each report:
 1. **Check it against git.** `git log --oneline <commit>..<branch>` shows the commits, and `git diff --stat <commit>..<branch>` shows the files. A file outside the part needs a reason.
 2. **Solve what stopped the builder.** If the contract must change, change and commit it yourself. Then send the hash and the reason to each builder that it concerns, and let it merge the commit. If a decision is open, ask the user, and send the answer to the same builder. Do not start a new builder for the part, because the branch is still in use by the first one. If a builder fails twice, build the rest of its part yourself.
 3. **Merge the branch** into the branch of the change: `git merge --no-ff <branch>`. If the project wants a linear history, run `git -C <worktree> rebase <branch of the change>` and then `git merge --ff-only <branch>`. The parts have different files, so a conflict means that a builder left its part. Read both sides before you solve it.
-4. **Remove the worktree** after its branch is merged. It is inside the project, so some tools would also check the files in it. `git worktree list` shows the path and the branch:
 
-   ```sh
-   git worktree remove <worktree>
-   git branch -d <branch>
-   ```
+When all branches are merged, remove the worktrees. They are inside the project, so some tools would also check the files in them. Do not remove one earlier, because its builder may have to merge a change of the contract. `git worktree list` shows the paths and the branches:
 
-   - Claude Code created the worktree on a branch `worktree-agent-<id>`. Delete that branch in the same way.
-   - If the worktree is locked, run `git worktree unlock <worktree>` first.
-   - If git cannot delete all files, for example because a path is too long on Windows, check that the branch is merged, and delete the folder.
-   - If git refuses for another reason, look at what is not merged or not committed. Do not use `--force` or `-D`.
+```sh
+git worktree remove <worktree>
+git branch -d <branch>
+```
+
+- If a worktree is locked, run `git worktree unlock <worktree>` first.
+- If git cannot delete all files, for example because a path is too long on Windows, check that the branch is merged, and delete the folder.
+- If git refuses for another reason, look at what is not merged or not committed. Do not use `--force` or `-D`.
+- Claude Code created each worktree on a branch `worktree-agent-<id>`. Delete these branches too. If git says that one is not fully merged, run `git log origin/<default branch>..worktree-agent-<id>`. If that prints nothing, the branch has no work of its own, and you can delete it with `-D`.
 
 While the worktrees exist, git shows `.claude/worktrees/` as a new folder if the project does not ignore it. Add files to a commit by their names, not with `git add -A`.
 
