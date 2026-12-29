@@ -73,7 +73,7 @@ For a change of a few lines, Claude skips the plan and the second agent.
 
 ### A large change is split between agents
 
-Most changes are built by one session. Claude recommends to split a change only if each part has its own
+Most changes are built by one session. Claude recommends splitting a change only if each part has its own
 files, can be tested alone, and needs about 1,500 lines or more. Good examples are a back end and a front
 end, or the rules and the drawing of a game.
 
@@ -83,9 +83,10 @@ end, or the rules and the drawing of a game.
 | has more than about 2,000 lines, but no such parts | in several pull requests. Claude proposes them, and you decide |
 | is anything else | in one session, point by point |
 
-Smaller parts do not save time. In a trial, the same feature with a back end and a front end was built in
-different ways, about 2,000 to 2,700 lines with tests. One session needed 13 minutes. Two agents needed 12 to
-13 minutes and 20 to 28% more quota, and the result was not better. Larger parts were not measured yet.
+In a trial, smaller parts saved almost no time. The same feature with a back end and a front end was built
+once by one session and twice by two agents, with 2,000 to 2,700 lines including tests. One session needed
+13 minutes. Two agents needed 12 to 13 minutes and 20 to 28% more quota, and the result was not better.
+Larger parts were not measured yet.
 
 Before the agents start, Claude writes down what the parts exchange, such as the paths and the fields of an
 API, and shows it to you. Each agent then works in a git worktree of its own. It writes the tests first and
@@ -96,7 +97,7 @@ Agents use more of your quota, so Claude asks before it starts them. If you alwa
 change, write this into the `CLAUDE.md` of the project, or into `~/.claude/CLAUDE.md` for all projects:
 
 ```markdown
-- If Kevlar recommends to split a large change between builder agents, start them without asking.
+- If Kevlar recommends splitting a large change between builder agents, start them without asking.
 ```
 
 You can also say "build this with one agent for the back end and one for the front end", or "build this

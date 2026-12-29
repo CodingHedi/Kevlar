@@ -58,7 +58,7 @@ For an existing project:
 
 ## 4. Finish
 
-Run every check on the last commit, and open a pull request as described in step 7 of `${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md`, or as the project's rules say.
+Run every check on the last commit, and open a pull request as described in the step "Open the pull request" of `${CLAUDE_PLUGIN_ROOT}/skills/implement/SKILL.md`, or as the project's rules say.
 
 Report what was added, the proof that each check fails for a mistake, the time of the build before and after, the real bugs that the tools found, and what the user decided to leave out.
 

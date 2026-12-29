@@ -1253,6 +1253,16 @@ public final class Tests {
             }
             equal(List.of(), missing);
         });
+        test("plugins: no page refers to a step of another page by its number", () -> {
+            List<String> numbers = new ArrayList<>();
+            var step = java.util.regex.Pattern.compile("\\bsteps? \\d+ (of|in) (\\[|`|the skill|\\$)[^.\\n]*");
+            for (Path page : pages()) {
+                for (var found = step.matcher(Files.readString(page)); found.find(); ) {
+                    numbers.add(ROOT.relativize(page) + ": " + found.group());
+                }
+            }
+            equal(List.of(), numbers);
+        });
         test("plugins: no skill is longer than 500 lines", () -> {
             for (Path page : pages()) {
                 if (page.endsWith("SKILL.md")) {
