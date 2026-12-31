@@ -1,6 +1,6 @@
 {
   "name": "kevlar",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Java, Spring and libGDX standards, a plan-to-pull-request workflow, code reviews, and checks before a commit and at the end of a change",
   "author": {
     "name": "CodingHedi"

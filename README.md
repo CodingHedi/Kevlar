@@ -100,6 +100,13 @@ change, write this into the `CLAUDE.md` of the project, or into `~/.claude/CLAUD
 - If Kevlar recommends splitting a large change between builder agents, start them without asking.
 ```
 
+Some sessions of Claude Code also start the reviewer only if you agreed. Claude then asks once, together
+with the plan. This line answers the question for all later changes:
+
+```markdown
+- You may always start the agent `kevlar:reviewer` without asking.
+```
+
 You can also say "build this with one agent for the back end and one for the front end", or "build this
 without other agents".
 

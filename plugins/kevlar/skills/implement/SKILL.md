@@ -101,7 +101,14 @@ When all points are built, try the change in the running program if possible: ca
 
 Run every check of the project first, and commit. Then start the agent `kevlar:reviewer`. It has not written the code, so it sees it without your assumptions. It chooses the checklists for the change itself.
 
-If the change is about 30 lines or less, or if the session cannot start an agent, do the review yourself, with the checklists that `${CLAUDE_PLUGIN_ROOT}/agents/reviewer.md` lists.
+If the change is about 30 lines or less, do the review yourself, with the checklists that `${CLAUDE_PLUGIN_ROOT}/agents/reviewer.md` lists.
+
+The rules of some sessions allow an agent only if the user agreed. A rule in a `CLAUDE.md` counts as an agreement. If there is none, do not skip the reviewer silently:
+
+1. Ask for it in the message that shows the plan, and start to build without waiting. Propose this line for the project's `CLAUDE.md`, so that the user answers only once: `- You may always start the agent kevlar:reviewer without asking.`
+2. If there is still no answer when the change is ready, or if the session cannot start an agent, do the review yourself. Write into the report that nobody else has reviewed the change.
+
+With the agent, the review has these steps:
 
 1. **Start the agent.** Give it the folder, the range of commits, and the plan as the intent. Say which choices the user made. Do not give your opinion of the code.
 2. **Check each finding** against the code. Fix the valid ones, each bug with a test that fails first. Write down why you reject the others. If a finding needs a decision, ask the user.
