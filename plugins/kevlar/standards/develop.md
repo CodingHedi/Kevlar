@@ -7,7 +7,8 @@ These rules apply to every change in a Java project. The project's own `CLAUDE.m
 - The user makes the decisions. Ask before you make a design change, add a dependency, or do anything outside the request. Start with your recommendation.
 - Choose the skill that fits the request yourself. Do not ask the user to type a command.
 - Change only what the request needs. Report the other problems that you notice instead of fixing them.
-- For a feature, a fix or a refactoring, follow the `/kevlar:implement` skill, even if the user did not type it. Show the plan with its estimated size before you write code, and have the change reviewed before you open the pull request. For a few lines with an obvious effect, work directly, but follow this page.
+- For a feature, a fix or a refactoring, follow the `/kevlar:implement` skill, even if the user did not type it. Show the plan with its estimated size before you write code. For a few lines with an obvious effect, work directly, but follow this page.
+- If a change has more than about 30 lines, let the agent `kevlar:reviewer` review it before you open the pull request. If you need the user's agreement for that, ask together with the plan.
 - Work on a branch of its own: `feat/`, `fix/`, `refactor/`, `test/`, `docs/` or `chore/` and a short topic. Never commit directly on the default branch.
 - Write the test first. Run it, and check that it fails for the reason you expect. Then write the code.
 - Never remove a test, weaken a check or ignore a warning to make a build pass. If the test or the check is wrong, say why and ask.

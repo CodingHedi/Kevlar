@@ -1231,6 +1231,17 @@ public final class Tests {
                 lacks(tools, tool);
             }
         });
+        test("plugins: the page for the start of a session names the reviewer", () -> {
+            // Only this page is printed again after Claude Code has shortened a long session.
+            contains(Files.readString(PLUGIN.resolve("standards/develop.md")), "estimated size", "`kevlar:reviewer`");
+        });
+        test("plugins: Claude asks for the reviewer in the step that shows the plan", () -> {
+            String line = "- You may always start the agent `kevlar:reviewer` without asking.";
+            String skill = Files.readString(PLUGIN.resolve("skills/implement/SKILL.md"));
+            String plan = skill.substring(skill.indexOf("\n## 2. "), skill.indexOf("\n## 4. "));
+            contains(plan, line);
+            contains(Files.readString(ROOT.resolve("README.md")), line);
+        });
         test("plugins: a builder has a worktree of its own and starts no other agents", () -> {
             List<String> builder = Files.readString(PLUGIN.resolve("agents/builder.md")).lines().toList();
             isTrue(builder.contains("isolation: worktree"), "two builders would edit the same folder");
