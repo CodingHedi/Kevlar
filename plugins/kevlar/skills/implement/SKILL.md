@@ -55,12 +55,23 @@ your quota, about a quarter more in a smaller trial. Without them, I build
 two pull requests, one after the other. May I start the agents?
 ```
 
-Agents use more of the user's quota, so the user decides about them:
+The agents that build parts use more of the user's quota, so the user decides about them:
 
 - If the user already agreed to agents, in this conversation or in a `CLAUDE.md`, start without a question.
 - Otherwise, ask once whether you may start them, and wait. If the answer is no, use the next row of the table that applies.
 
-If you build the change yourself in one pull request, start without a question. If you find out later that the estimate was wrong, say so and decide again.
+The reviewer of step 6 is an agent too, and some sessions may start an agent only if the user agreed. A line in a `CLAUDE.md` counts as an agreement. If your session needs one, the user has not decided yet, and the change has more than about 30 lines, ask in the same message as the plan:
+
+```
+May I start the reviewer when the change is ready? It has not written the
+code, so it can find mistakes that I miss. If you always want it, I add
+this line to the CLAUDE.md of the project:
+- You may always start the agent `kevlar:reviewer` without asking.
+```
+
+Do not wait for this answer, and build in the meantime. If you also ask for agents that build parts, ask for all of them in one question, and wait.
+
+If you build the change yourself in one pull request, start without waiting for an answer. If you find out later that the estimate was wrong, say so and decide again.
 
 For several pull requests, do the steps from "Create the branch" to "Report" for one of them at a time. Each one must be useful or at least harmless alone, and pass every check. If the next one needs code that is not merged yet, stop after the report, and say that it follows after the merge.
 
@@ -101,7 +112,17 @@ When all points are built, try the change in the running program if possible: ca
 
 Run every check of the project first, and commit. Then start the agent `kevlar:reviewer`. It has not written the code, so it sees it without your assumptions. It chooses the checklists for the change itself.
 
-If the change is about 30 lines or less, or if the session cannot start an agent, do the review yourself, with the checklists that `${CLAUDE_PLUGIN_ROOT}/agents/reviewer.md` lists.
+Do the review yourself only in these cases, with the checklists that `${CLAUDE_PLUGIN_ROOT}/agents/reviewer.md` lists:
+
+| Case | What the report says about it |
+| --- | --- |
+| The change has about 30 lines or less | nothing |
+| The session cannot start an agent, or the user does not want the reviewer | nobody else has reviewed the change |
+| The session needs the user's agreement, and the user has not answered yet | nobody else has reviewed the change. The report ends with the question whether you may start the reviewer now |
+
+If the user agrees after the report, start the agent then. Fix what it finds on the same branch, or on a new one if the pull request is already merged.
+
+With the agent, the review has these steps:
 
 1. **Start the agent.** Give it the folder, the range of commits, and the plan as the intent. Say which choices the user made. Do not give your opinion of the code.
 2. **Check each finding** against the code. Fix the valid ones, each bug with a test that fails first. Write down why you reject the others. If a finding needs a decision, ask the user.
@@ -154,7 +175,7 @@ Start with what the user can do now, and the link of the pull request. Then:
 
 1. A table with one line for each point of the plan: the point, its state, and the proof, such as the name of the test, the command with its result, or the answer of the endpoint. A point without proof is not done.
 2. The important problems that the reviews found, and the findings that you rejected, with the reason.
-3. What was not checked, and why.
+3. What was not checked, and why. Say so if nobody else has reviewed the change, unless it has about 30 lines or less.
 4. The problems that you noticed outside this change.
 5. If a review found the same mistake several times, one line for the project's `CLAUDE.md` that could prevent it. Do not write it without the user's agreement.
-6. If there is one, the question for the user, last, with your recommendation.
+6. If there is one, the question for the user, last, with your recommendation. If the user has not answered whether you may start the reviewer, ask it again here.
